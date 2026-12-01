@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' listup: data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>리스트업</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="main">
+    <aside class="sidebar">
+      <div class="side-head">
+        <h1>리스트업</h1>
+        <button id="newBtn" class="primary" title="새 메모 (Ctrl+N)">＋ 새 메모</button>
+      </div>
+      <input id="search" class="search" placeholder="검색 (Ctrl+F)" />
+      <ul id="noteList" class="note-list"></ul>
+    </aside>
+
+    <main class="workspace">
+      <div id="empty" class="empty">
+        <p>메모가 없어요.</p>
+        <button id="emptyNew" class="primary">＋ 첫 메모 만들기</button>
+      </div>
+
+      <div id="editorWrap" class="editor-wrap" hidden>
+        <div class="toolbar">
+          <div class="tb-group">
+            <button data-cmd="bold" title="굵게 (Ctrl+B)"><b>B</b></button>
+            <button data-cmd="italic" title="기울임 (Ctrl+I)"><i>I</i></button>
+            <button data-cmd="underline" title="밑줄 (Ctrl+U)"><u>U</u></button>
+            <button data-cmd="strikeThrough" title="취소선"><s>S</s></button>
+            <button data-cmd="insertUnorderedList" title="글머리 목록">• 목록</button>
+          </div>
+          <div class="tb-group">
+            <button id="imgBtn" title="이미지 첨부">🖼 이미지</button>
+            <button id="checkBtn" title="체크리스트 항목 추가">☑ 체크</button>
+          </div>
+          <div class="tb-group colors" id="colors"></div>
+          <div class="tb-spacer"></div>
+          <div class="tb-group">
+            <button id="stickyBtn" title="바탕화면에 스티커로 띄우기">📌 스티커로 띄우기</button>
+            <button id="delBtn" class="danger" title="메모 삭제">🗑</button>
+          </div>
+        </div>
+        <div id="paper" class="paper">
+          <div id="editor"></div>
+        </div>
+        <div class="statusbar" id="status"></div>
+      </div>
+    </main>
+
+    <script src="editor.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

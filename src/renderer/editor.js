@@ -1,0 +1,315 @@
+// 메모 편집기 — 메인 창과 스티커 창이 함께 쓰는 부분
+// 본문(서식 있는 글 + 이미지) + 체크리스트를 그리고, 바뀌면 메인 프로세스에 저장 요청
+
+const COLORS = {
+  yellow: { name: '노랑', bg: '#fff7b8', bar: '#f6e27a', dark: '#4a4320' },
+  green: { name: '초록', bg: '#dcf5d6', bar: '#b4e3a8', dark: '#28452a' },
+  pink: { name: '분홍', bg: '#ffdbe6', bar: '#f9b5ca', dark: '#4d2734' },
+  blue: { name: '파랑', bg: '#d8ecff', bar: '#a9d1f7', dark: '#223e57' },
+  purple: { name: '보라', bg: '#e8ddff', bar: '#cbb6f6', dark: '#3a2d57' },
+  gray: { name: '회색', bg: '#ececec', bar: '#d2d2d2', dark: '#3a3a3a' },
+};
+
+function debounce(fn, ms) {
+  let t;
+  const d = (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+  d.flush = (...args) => {
+    clearTimeout(t);
+    fn(...args);
+  };
+  return d;
+}
+
+const uid = () => crypto.randomUUID();
+
+// HTML → 글자만 (목록 미리보기용)
+function htmlToText(html) {
+  const doc = new DOMParser().parseFromString(html || '', 'text/html');
+  doc.querySelectorAll('br').forEach((el) => el.replaceWith('\n'));
+  doc.querySelectorAll('div,p,li').forEach((el) => el.before('\n'));
+  return doc.body.textContent.replace(/\n{2,}/g, '\n').trim();
+}
+
+const fileExt = (file) => (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+
+class NoteEditor {
+  constructor(root, { showTitle = true } = {}) {
+    this.root = root;
+    this.note = null;
+    root.classList.add('note-editor');
+    root.innerHTML = `
+      ${showTitle ? '<input class="ne-title" placeholder="제목" maxlength="200" />' : ''}
+      <div class="ne-body" contenteditable="true" spellcheck="false" data-placeholder="메모를 입력하세요. 이미지는 붙여넣기(Ctrl+V)나 끌어다 놓기로 넣을 수 있어요."></div>
+      <section class="ne-check">
+        <div class="ne-check-head">
+          <span class="ne-check-label">체크리스트</span>
+          <span class="ne-progress"><i></i></span>
+          <span class="ne-count"></span>
+        </div>
+        <ul class="ne-items"></ul>
+        <button class="ne-add" type="button">＋ 항목 추가</button>
+      </section>`;
+    this.titleEl = root.querySelector('.ne-title');
+    this.bodyEl = root.querySelector('.ne-body');
+    this.checkEl = root.querySelector('.ne-check');
+    this.itemsEl = root.querySelector('.ne-items');
+    this.countEl = root.querySelector('.ne-count');
+    this.barEl = root.querySelector('.ne-progress i');
+
+    this.saveTitle = debounce(() => this.push({ title: this.note.title }), 300);
+    this.saveHtml = debounce(() => this.push({ html: this.note.html }), 400);
+    this.saveList = debounce(() => this.push({ checklist: this.note.checklist }), 300);
+
+    this.bindBody();
+    if (this.titleEl) {
+      this.titleEl.addEventListener('input', () => {
+        this.note.title = this.titleEl.value;
+        this.saveTitle();
+      });
+      this.titleEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.bodyEl.focus();
+        }
+      });
+    }
+    root.querySelector('.ne-add').addEventListener('click', () => this.addItem());
+  }
+
+  // 저장 요청 + 다른 사람(목록 등)에게 알려 줄 콜백
+  push(patch) {
+    if (!this.note) return;
+    window.listup.update(this.note.id, patch).then((n) => n && this.onChange && this.onChange(n));
+  }
+
+  flush() {
+    if (!this.note) return;
+    this.saveTitle.flush();
+    this.saveHtml.flush();
+    this.saveList.flush();
+  }
+
+  load(note) {
+    if (this.note && this.note.id !== note.id) this.flush();
+    this.note = structuredClone(note);
+    if (this.titleEl) this.titleEl.value = note.title || '';
+    this.bodyEl.innerHTML = note.html || '';
+    this.renderList();
+  }
+
+  // 다른 창에서 같은 메모를 고쳤을 때: 지금 입력 중인 칸은 건드리지 않고 나머지만 갱신
+  refresh(note) {
+    if (!this.note || note.id !== this.note.id) return;
+    const active = document.activeElement;
+    this.note.color = note.color;
+    if (this.titleEl && active !== this.titleEl) {
+      this.note.title = note.title;
+      this.titleEl.value = note.title || '';
+    }
+    if (!this.bodyEl.contains(active)) {
+      this.note.html = note.html;
+      this.bodyEl.innerHTML = note.html || '';
+    }
+    if (!this.itemsEl.contains(active)) {
+      this.note.checklist = structuredClone(note.checklist);
+      this.renderList();
+    }
+  }
+
+  // ───── 본문 ─────
+  bindBody() {
+    const body = this.bodyEl;
+    body.addEventListener('input', () => {
+      this.note.html = body.innerHTML === '<br>' ? '' : body.innerHTML;
+      this.saveHtml();
+    });
+
+    // 붙여넣기: 이미지는 파일로 저장해서 넣고, 글은 서식 없이 넣음 (다른 곳의 지저분한 서식 방지)
+    body.addEventListener('paste', async (e) => {
+      const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+      e.preventDefault();
+      if (files.length) {
+        for (const f of files) await this.insertImageFile(f);
+        return;
+      }
+      const text = e.clipboardData.getData('text/plain');
+      if (text) document.execCommand('insertText', false, text);
+    });
+
+    // 끌어다 놓기: 놓은 위치에 이미지 넣기
+    body.addEventListener('dragover', (e) => {
+      if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) e.preventDefault();
+    });
+    body.addEventListener('drop', async (e) => {
+      const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'));
+      if (!files.length) return;
+      e.preventDefault();
+      const range = document.caretRangeFromPoint(e.clientX, e.clientY);
+      if (range) {
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      for (const f of files) await this.insertImageFile(f);
+    });
+
+    // 이미지 클릭 → 선택 표시 (Delete 키로 지울 수 있음), 더블클릭 → 크게 보기
+    body.addEventListener('click', (e) => {
+      body.querySelectorAll('img.sel').forEach((i) => i !== e.target && i.classList.remove('sel'));
+      if (e.target.tagName === 'IMG') {
+        e.target.classList.add('sel');
+        const r = document.createRange();
+        r.selectNode(e.target);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    });
+    body.addEventListener('dblclick', (e) => {
+      if (e.target.tagName === 'IMG') showLightbox(e.target.src);
+    });
+  }
+
+  async insertImageFile(file) {
+    const url = await window.listup.saveImage(await file.arrayBuffer(), fileExt(file));
+    this.insertImages([url]);
+  }
+
+  // 커서 위치(없으면 맨 끝)에 이미지 넣기
+  insertImages(urls) {
+    if (!urls.length) return;
+    const sel = getSelection();
+    if (!sel.rangeCount || !this.bodyEl.contains(sel.anchorNode)) {
+      this.bodyEl.focus();
+      const r = document.createRange();
+      r.selectNodeContents(this.bodyEl);
+      r.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
+    const html = urls.map((u) => `<img src="${u}" alt="">`).join('') + '<br>';
+    document.execCommand('insertHTML', false, html);
+  }
+
+  async attachImages() {
+    const urls = await window.listup.pickImages();
+    this.insertImages(urls);
+  }
+
+  format(cmd) {
+    this.bodyEl.focus();
+    document.execCommand(cmd, false, null);
+  }
+
+  // ───── 체크리스트 ─────
+  renderList() {
+    const items = this.note.checklist || [];
+    this.itemsEl.innerHTML = '';
+    for (const item of items) this.itemsEl.append(this.itemRow(item));
+    this.updateProgress();
+  }
+
+  updateProgress() {
+    const items = this.note.checklist || [];
+    const done = items.filter((i) => i.done).length;
+    this.checkEl.classList.toggle('empty', items.length === 0);
+    this.countEl.textContent = items.length ? `${done}/${items.length}` : '';
+    this.barEl.style.width = items.length ? `${(done / items.length) * 100}%` : '0';
+  }
+
+  itemRow(item) {
+    const li = document.createElement('li');
+    li.className = 'ne-item' + (item.done ? ' done' : '');
+    li.dataset.id = item.id;
+    li.innerHTML = `
+      <input type="checkbox" ${item.done ? 'checked' : ''} />
+      <input class="ne-item-text" placeholder="할 일" />
+      <button class="ne-item-del" type="button" title="항목 삭제">✕</button>`;
+    const [box, text] = li.querySelectorAll('input');
+    text.value = item.text;
+
+    box.addEventListener('change', () => {
+      item.done = box.checked;
+      li.classList.toggle('done', item.done);
+      this.updateProgress();
+      this.saveList.flush();
+    });
+    text.addEventListener('input', () => {
+      item.text = text.value;
+      this.saveList();
+    });
+    text.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        this.addItem(item.id);
+      } else if (e.key === 'Backspace' && text.value === '') {
+        e.preventDefault();
+        this.removeItem(item.id, true);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const sib = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+        if (sib) {
+          e.preventDefault();
+          sib.querySelector('.ne-item-text').focus();
+        }
+      }
+    });
+    li.querySelector('.ne-item-del').addEventListener('click', () => this.removeItem(item.id));
+    return li;
+  }
+
+  // afterId 뒤에(없으면 맨 끝에) 새 항목
+  addItem(afterId) {
+    const list = (this.note.checklist ||= []);
+    const item = { id: uid(), text: '', done: false };
+    const idx = afterId ? list.findIndex((i) => i.id === afterId) + 1 : list.length;
+    list.splice(idx, 0, item);
+    const row = this.itemRow(item);
+    this.itemsEl.insertBefore(row, this.itemsEl.children[idx] || null);
+    row.querySelector('.ne-item-text').focus();
+    this.updateProgress();
+    this.saveList();
+  }
+
+  removeItem(id, focusPrev) {
+    const list = this.note.checklist;
+    const idx = list.findIndex((i) => i.id === id);
+    if (idx < 0) return;
+    list.splice(idx, 1);
+    const row = this.itemsEl.children[idx];
+    const prev = row.previousElementSibling;
+    row.remove();
+    if (focusPrev && prev) {
+      const t = prev.querySelector('.ne-item-text');
+      t.focus();
+      t.setSelectionRange(t.value.length, t.value.length);
+    }
+    this.updateProgress();
+    this.saveList.flush();
+  }
+}
+
+// 이미지 크게 보기 (아무 데나 누르거나 Esc로 닫기)
+function showLightbox(src) {
+  const box = document.createElement('div');
+  box.className = 'lightbox';
+  box.innerHTML = `<img src="${src}" alt="">`;
+  const close = () => {
+    box.remove();
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => e.key === 'Escape' && close();
+  box.addEventListener('click', close);
+  addEventListener('keydown', onKey);
+  document.body.append(box);
+}
+
+// 메모 색을 화면 변수에 반영
+function applyColor(el, color) {
+  const c = COLORS[color] || COLORS.yellow;
+  el.style.setProperty('--note-bg', c.bg);
+  el.style.setProperty('--note-bar', c.bar);
+  el.style.setProperty('--note-ink', c.dark);
+}
