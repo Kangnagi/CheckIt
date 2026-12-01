@@ -37,6 +37,11 @@ try {
 } catch {
   /* 첫 실행이면 파일이 없음 */
 }
+// 0.2.0까지는 스티커가 기본으로 "항상 위"라 다른 창을 가렸음 → 한 번만 모두 끔 (📍로 다시 켤 수 있음)
+if (db.settings && !db.settings.onTopDefaultOff) {
+  for (const n of db.notes) if (n.sticky) n.sticky.onTop = false;
+  db.settings.onTopDefaultOff = true;
+}
 db.settings ||= {};
 
 let saveTimer = null;
@@ -65,7 +70,7 @@ function newNote() {
     color: 'yellow',
     createdAt: now,
     updatedAt: now,
-    sticky: { open: false, onTop: true, bounds: null },
+    sticky: { open: false, onTop: false, bounds: null }, // 항상 위는 📍로 직접 켤 때만
   };
 }
 
@@ -202,7 +207,7 @@ function openSticky(noteId) {
     minWidth: 200,
     minHeight: 140,
     frame: false,
-    alwaysOnTop: note.sticky.onTop !== false,
+    alwaysOnTop: note.sticky.onTop === true,
     skipTaskbar: true,
     title: note.title || '스티커메모',
     backgroundColor: '#fff7b8',

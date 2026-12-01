@@ -8,8 +8,8 @@ let note = null;
 
 function paint(n) {
   applyColor(document.body, n.color);
-  $('#pinBtn').classList.toggle('on', n.sticky.onTop !== false);
-  $('#pinBtn').title = n.sticky.onTop !== false ? '항상 위에 두기: 켜짐' : '항상 위에 두기: 꺼짐';
+  $('#pinBtn').classList.toggle('on', n.sticky.onTop === true);
+  $('#pinBtn').title = n.sticky.onTop === true ? '항상 위에 두기: 켜짐' : '항상 위에 두기: 꺼짐';
   document.title = n.title || '스티커메모';
 }
 
@@ -43,7 +43,7 @@ for (const [key, c] of Object.entries(COLORS)) {
 $('#colorBtn').addEventListener('click', () => ($('#palette').hidden = !$('#palette').hidden));
 
 $('#pinBtn').addEventListener('click', () => {
-  note.sticky.onTop = note.sticky.onTop === false;
+  note.sticky.onTop = note.sticky.onTop !== true;
   paint(note);
   window.listup.setOnTop(noteId, note.sticky.onTop);
 });
