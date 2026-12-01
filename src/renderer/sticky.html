@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' listup: data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>스티커메모</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="sticky">
+    <header class="st-head">
+      <input id="title" class="st-title" placeholder="제목" maxlength="200" />
+      <button id="colorBtn" title="색 바꾸기">🎨</button>
+      <button id="pinBtn" title="항상 위에 두기">📍</button>
+      <button id="openBtn" title="메인 창에서 열기">⤢</button>
+      <button id="closeBtn" title="스티커 닫기 (메모는 남아 있음)">✕</button>
+    </header>
+    <div id="palette" class="st-palette" hidden></div>
+    <div class="st-scroll">
+      <div id="editor"></div>
+    </div>
+    <footer class="st-foot">
+      <button id="imgBtn" title="이미지 첨부">🖼</button>
+      <button id="checkBtn" title="체크리스트 항목 추가">☑</button>
+      <span class="st-hint">Ctrl+V로 이미지 붙여넣기</span>
+    </footer>
+
+    <script src="editor.js"></script>
+    <script src="sticky.js"></script>
+  </body>
+</html>
