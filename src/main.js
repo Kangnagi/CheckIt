@@ -84,6 +84,8 @@ let quitting = false;
 let tray = null;
 
 const ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
+// Windows 시작할 때 자동 실행되면 이 인자가 붙음 → 메인 창은 숨기고 스티커만 띄움
+const STARTED_HIDDEN = process.argv.includes('--hidden');
 
 function createMainWindow({ show = true } = {}) {
   mainWin = new BrowserWindow({
@@ -131,7 +133,15 @@ function showMain(noteId) {
   else send();
 }
 
-// ───────── 트레이 ─────────
+// ───────── 트레이 + 자동 실행 ─────────
+// 개발 실행(npm start)에서는 electron.exe가 등록돼 버리므로 설치본에서만 켤 수 있게 함
+const canAutoStart = app.isPackaged;
+const isAutoStart = () => canAutoStart && app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+function setAutoStart(on) {
+  if (!canAutoStart) return;
+  app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+}
+
 function createNoteAndBroadcast() {
   const note = newNote();
   db.notes.unshift(note);
@@ -152,6 +162,14 @@ function buildTrayMenu() {
       click: () => stickyWins.forEach((w) => !w.isDestroyed() && (w.show(), w.moveTop())),
     },
     { type: 'separator' },
+    {
+      label: canAutoStart ? 'Windows 시작 시 자동 실행' : 'Windows 시작 시 자동 실행 (설치본에서만)',
+      type: 'checkbox',
+      enabled: canAutoStart,
+      checked: isAutoStart(),
+      click: (item) => setAutoStart(item.checked),
+    },
+    { type: 'separator' },
     { label: '종료', click: () => app.quit() },
   ]);
 }
@@ -160,7 +178,7 @@ function createTray() {
   tray = new Tray(nativeImage.createFromPath(ICON_PATH).resize({ width: 16, height: 16, quality: 'best' }));
   tray.setToolTip('리스트업');
   tray.on('click', () => showMain());
-  // 메뉴는 열 때마다 새로 만들어 스티커 개수를 최신으로
+  // 메뉴는 열 때마다 새로 만들어 스티커 개수·자동 실행 상태를 최신으로
   tray.on('right-click', () => tray.popUpContextMenu(buildTrayMenu()));
   // 자동 점검 스크립트에서만 쓰는 손잡이
   if (process.env.LISTUP_TEST) global.__listupTest = { tray, buildTrayMenu, stickyWins };
@@ -342,7 +360,7 @@ app.whenReady().then(() => {
 
   Menu.setApplicationMenu(null);
   createTray();
-  createMainWindow();
+  createMainWindow({ show: !STARTED_HIDDEN });
   // 지난번에 열려 있던 스티커 다시 띄우기
   for (const n of db.notes) if (n.sticky && n.sticky.open) openSticky(n.id);
   cleanupImages();
