@@ -11,5 +11,8 @@
   새 버전이면 `package.json`의 `version`부터 올린다. `dist/`는 git에 넣지 않는다.
 - 메인 창 X는 트레이로 숨기기만 한다. 진짜 종료는 `app.quit()`(트레이 "종료") → `quitting=true`라서 스티커의 "열림" 상태가 유지됨.
 - 자동 실행은 `app.setLoginItemSettings({ args: ['--hidden'] })` (HKCU\...\Run). 개발 실행에선 electron.exe가 등록되므로 `app.isPackaged`일 때만 켤 수 있다.
+- 성능·강도 테스트: `npm.cmd run stress` (`tests/stress.js`). 목록·저장 쪽을 고치면 돌려서 README 표와 비교.
+  목록은 메모마다 칸을 캐시(`itemCache`)하고 바뀐 칸만 고친다(`patchItem`) — 전체 다시 그리기(`renderList`)는 검색·시작 때만.
+  편집기 `flush()`는 기다리는 저장이 있을 때만 저장한다 (메모를 열기만 해도 수정 시각이 바뀌던 버그 방지).
 - 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins).
 - 데이터 폴더는 `main.js`에서 `%APPDATA%\listup`으로 고정 (productName이 한글이라 기본값이면 `%APPDATA%\리스트업`이 됨).
