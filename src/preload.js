@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld('listup', {
   openSticky: (id) => ipcRenderer.invoke('sticky:open', id),
   closeSticky: (id) => ipcRenderer.invoke('sticky:close', id),
   setOnTop: (id, onTop) => ipcRenderer.invoke('sticky:setOnTop', id, onTop),
+  // 스티커 제목 칸 끌기 — 자주 불리므로 답을 기다리지 않는 send
+  moveStickyStart: () => ipcRenderer.send('sticky:moveStart'),
+  moveSticky: () => ipcRenderer.send('sticky:move'),
+  moveStickyEnd: () => ipcRenderer.send('sticky:moveEnd'),
   focusInMain: (id) => ipcRenderer.invoke('main:focusNote', id),
 
   saveImage: (bytes, ext) => ipcRenderer.invoke('image:save', bytes, ext),

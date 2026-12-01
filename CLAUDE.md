@@ -16,5 +16,8 @@
   테스트는 가려진 창 그리기 쉬기를 끄고 돌린다(안 그러면 프레임 대기가 멈춤). 한 상황 2분 넘으면 시간 초과로 기록.
   목록은 메모마다 칸을 캐시(`itemCache`)하고 바뀐 칸만 고친다(`patchItem`) — 전체 다시 그리기(`renderList`)는 검색·시작 때만.
   편집기 `flush()`는 기다리는 저장이 있을 때만 저장한다 (메모를 열기만 해도 수정 시각이 바뀌던 버그 방지).
+- 스티커 제목 칸 끌기는 `-webkit-app-region: drag`를 쓰지 않고 직접 옮긴다(그걸 쓰면 Windows가 마우스를 가로채 더블클릭으로 제목 수정이 안 됨).
+  화면은 `sticky:moveStart/move/moveEnd`만 보내고, 메인이 `screen.getCursorScreenPoint()`로 위치를 계산해 `setBounds`.
+  크기는 `stickySize`(사용자가 크기 바꿀 때만 갱신)로 고정 — 지금 크기로 setBounds/setPosition 하면 배율 화면에서 옮길 때마다 1px씩 커짐.
 - 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins).
 - 데이터 폴더는 `main.js`에서 `%APPDATA%\listup`으로 고정 (productName이 한글이라 기본값이면 `%APPDATA%\리스트업`이 됨).

@@ -1,6 +1,6 @@
 // 리스트업 — 메인 프로세스
 // 역할: 창 관리(메인 창 + 스티커 창들), 데이터 저장(JSON 파일), 이미지 파일 저장, 창 사이 동기화
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, Tray, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, Tray, nativeImage, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -85,6 +85,7 @@ function broadcast(channel, payload, exceptWebContents) {
 // ───────── 창 ─────────
 let mainWin = null;
 const stickyWins = new Map(); // noteId → BrowserWindow
+const stickySize = new Map(); // noteId → [너비, 높이] (끌어서 옮길 때 유지할 크기)
 let quitting = false;
 let tray = null;
 
@@ -207,6 +208,7 @@ function openSticky(noteId) {
     minWidth: 200,
     minHeight: 140,
     frame: false,
+    maximizable: false, // 끌기 막대를 더블클릭해도 전체 화면으로 커지지 않게
     alwaysOnTop: note.sticky.onTop === true,
     skipTaskbar: true,
     title: note.title || '스티커메모',
@@ -225,8 +227,12 @@ function openSticky(noteId) {
   };
   win.on('moved', rememberBounds);
   win.on('resized', rememberBounds);
+  // 제목 칸 끌기에 쓸 창 크기 — 사용자가 크기를 바꿀 때만 다시 잰다 (아래 sticky:move 참고)
+  stickySize.set(noteId, win.getSize());
+  win.on('resized', () => !win.isDestroyed() && stickySize.set(noteId, win.getSize()));
   win.on('closed', () => {
     stickyWins.delete(noteId);
+    stickySize.delete(noteId);
     const n = findNote(noteId);
     // 앱 종료 때문에 닫힌 거면 "열려 있음"을 유지 → 다음 실행 때 다시 띄움
     if (n && !quitting) {
@@ -305,6 +311,42 @@ ipcMain.handle('sticky:setOnTop', (_e, id, onTop) => {
   if (win && !win.isDestroyed()) win.setAlwaysOnTop(onTop);
   scheduleSave();
   broadcast('note:updated', note);
+});
+
+// 스티커 제목 칸을 끌어서 옮기기 (보낸 창만 움직임)
+const stickyIdOf = (wc) => {
+  for (const [id, w] of stickyWins) if (!w.isDestroyed() && w.webContents === wc) return id;
+  return null;
+};
+// 위치는 화면 이벤트 좌표가 아니라 실제 마우스 커서(screen.getCursorScreenPoint)로 계산한다
+// — 창이 움직이는 중엔 창 기준 좌표가 밀려서 마우스보다 더 멀리 날아감.
+// 크기는 stickySize(사용자가 크기를 바꿀 때만 잼)로 고정: 배율 125%·150% 화면에서
+// setPosition 이나 "지금 크기"로 setBounds 하면 옮길 때마다 창이 1px씩 커짐 (직접 재 봄)
+const dragStart = new Map();
+ipcMain.on('sticky:moveStart', (e) => {
+  const id = stickyIdOf(e.sender);
+  if (id) dragStart.set(id, { cursor: screen.getCursorScreenPoint(), pos: stickyWins.get(id).getPosition() });
+});
+function followCursor(id) {
+  const s = dragStart.get(id);
+  const win = stickyWins.get(id);
+  if (!s || !win || win.isDestroyed()) return;
+  const c = screen.getCursorScreenPoint();
+  const [width, height] = stickySize.get(id) || win.getSize();
+  win.setBounds({ x: s.pos[0] + c.x - s.cursor.x, y: s.pos[1] + c.y - s.cursor.y, width, height });
+}
+ipcMain.on('sticky:move', (e) => {
+  const id = stickyIdOf(e.sender);
+  if (id) followCursor(id);
+});
+ipcMain.on('sticky:moveEnd', (e) => {
+  const id = stickyIdOf(e.sender);
+  if (id) followCursor(id); // 마지막 위치까지 맞춘 뒤 끝냄
+  dragStart.delete(id);
+  const note = id && findNote(id);
+  if (!note) return;
+  note.sticky.bounds = stickyWins.get(id).getBounds();
+  scheduleSave();
 });
 
 // 메인 창을 띄우고 해당 메모를 열기 (스티커의 "크게 보기" 버튼)

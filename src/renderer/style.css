@@ -393,7 +393,7 @@ body.sticky {
   gap: 1px;
   padding: 4px 4px 4px 10px;
   background: var(--note-bar);
-  -webkit-app-region: drag; /* 이 막대를 잡고 창을 옮김 */
+  -webkit-app-region: drag; /* 막대 여백을 잡고 창을 옮김 */
 }
 .st-head button,
 .st-head input {
@@ -409,14 +409,25 @@ body.sticky {
   opacity: 1;
 }
 .st-title {
+  /* 평소엔 제목 칸 전체가 끌기 손잡이(sticky.js에서 직접 옮김 — 더블클릭을 받으려고
+     app-region 대신 씀), 더블클릭하면 .editing 이 되어 글자 입력 */
   flex: 1;
   min-width: 40px;
+  cursor: move;
+  user-select: none;
+  border-radius: 4px;
   border: 0;
   outline: none;
   background: transparent;
   font-weight: 700;
   font-size: 13.5px;
   padding: 3px 0;
+}
+.st-title.editing {
+  cursor: text;
+  user-select: text;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.55); /* 글자 위치는 그대로, 입력 중인 티만 */
 }
 .st-title::placeholder {
   color: rgba(0, 0, 0, 0.3);

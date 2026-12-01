@@ -13,15 +13,73 @@ function paint(n) {
   document.title = n.title || '스티커메모';
 }
 
-$('#title').addEventListener('input', () => {
-  note.title = $('#title').value;
+// ───────── 제목 칸: 끌면 창 이동, 더블클릭하면 제목 수정 ─────────
+// app-region: drag 를 쓰면 Windows가 마우스를 가로채 더블클릭이 안 들어오므로 직접 옮긴다.
+const titleEl = $('#title');
+let drag = null;
+let titleBefore = '';
+
+titleEl.addEventListener('mousedown', (e) => {
+  if (titleEl.readOnly) e.preventDefault(); // 끌 때 글자 선택·커서 안 생기게
+});
+titleEl.addEventListener('pointerdown', (e) => {
+  if (!titleEl.readOnly || e.button !== 0) return;
+  titleEl.setPointerCapture(e.pointerId); // 창 밖으로 빨리 움직여도 계속 따라옴
+  // 위치 계산은 메인 프로세스가 실제 커서 위치로 함 — 여기선 "움직였다"만 알림
+  drag = { sx: e.screenX, sy: e.screenY, moved: false };
+  window.listup.moveStickyStart();
+});
+titleEl.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  // 더블클릭하려다 살짝 흔들린 건 무시
+  if (!drag.moved && Math.abs(e.screenX - drag.sx) + Math.abs(e.screenY - drag.sy) < 3) return;
+  drag.moved = true;
+  window.listup.moveSticky();
+});
+const endDrag = () => {
+  if (!drag) return;
+  if (drag.moved) window.listup.moveStickyEnd(); // 옮긴 자리 저장
+  drag = null;
+};
+titleEl.addEventListener('pointerup', endDrag);
+titleEl.addEventListener('pointercancel', endDrag);
+titleEl.addEventListener('lostpointercapture', endDrag);
+
+function startTitleEdit() {
+  titleBefore = titleEl.value;
+  titleEl.readOnly = false;
+  titleEl.classList.add('editing');
+  titleEl.focus();
+  titleEl.select();
+}
+function endTitleEdit() {
+  if (titleEl.readOnly) return;
+  titleEl.readOnly = true;
+  titleEl.classList.remove('editing');
+  titleEl.setSelectionRange(0, 0);
+  titleEl.scrollLeft = 0;
+}
+titleEl.addEventListener('dblclick', () => titleEl.readOnly && startTitleEdit());
+titleEl.addEventListener('blur', endTitleEdit);
+
+titleEl.addEventListener('input', () => {
+  note.title = titleEl.value;
   editor.note.title = note.title;
   editor.saveTitle();
 });
-$('#title').addEventListener('keydown', (e) => {
+titleEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
+    endTitleEdit();
     editor.bodyEl.focus();
+  } else if (e.key === 'Escape') {
+    // 고치기 전 제목으로 되돌림
+    e.preventDefault();
+    if (titleEl.value !== titleBefore) {
+      titleEl.value = titleBefore;
+      titleEl.dispatchEvent(new Event('input'));
+    }
+    titleEl.blur();
   }
 });
 
