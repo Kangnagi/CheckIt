@@ -1,0 +1,62 @@
+{
+  "label": "고치기 전",
+  "commit": "e03f767",
+  "date": "2026-12-01T02:50:00.000Z",
+  "dateText": "2026. 12. 1. 오전 11시 50분경",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 258V",
+    "cores": 8,
+    "ramGB": 32
+  },
+  "electron": "45.5.0",
+  "gpu": {
+    "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "rasterization": "enabled",
+    "compositing": "enabled",
+    "webgl": "enabled"
+  },
+  "notes": 2000,
+  "seedMB": 2.41,
+  "dataMB": null,
+  "imagesMB": null,
+  "startupMs": null,
+  "dataOk": null,
+  "crashes": [],
+  "incomplete": "3번째 상황(메모 전환 100번)에서 6분 넘게 끝나지 않아 강제 종료. 화면 프로세스 CPU가 계속 100% 근처 — 충돌이 아니라 처리 지연. 처음 두 상황만 기록됨. 시작 시간·데이터 확인 없음.",
+  "phases": [
+    {
+      "name": "대기 (메모 2000개 열린 상태, 10초)",
+      "note": "프레임 측정기 켠 채로 잼",
+      "ms": 10005,
+      "cpuAvg": 5.9,
+      "cpuMax": 15.8,
+      "gpuCpuAvg": 1.8,
+      "memMaxMB": 598,
+      "fps": 118,
+      "frameGapMax": 17,
+      "longTasks": 0,
+      "longMax": 0,
+      "mainLagMax": 23
+    },
+    {
+      "name": "검색 입력 20글자",
+      "note": "측정: 입력 이벤트 처리 시간만",
+      "ms": 3760,
+      "cpuAvg": 14.6,
+      "cpuMax": 18.4,
+      "gpuCpuAvg": 1.7,
+      "memMaxMB": 815,
+      "fps": 42,
+      "frameGapMax": 575,
+      "longTasks": 20,
+      "longMax": 326,
+      "mainLagMax": 14,
+      "perKeyMaxMs": 326,
+      "perKeyAvgMs": 90
+    },
+    {
+      "name": "메모 전환 100번",
+      "note": "6분 넘게 안 끝남 → 강제 종료"
+    }
+  ]
+}

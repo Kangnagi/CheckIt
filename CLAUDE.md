@@ -11,7 +11,9 @@
   새 버전이면 `package.json`의 `version`부터 올린다. `dist/`는 git에 넣지 않는다.
 - 메인 창 X는 트레이로 숨기기만 한다. 진짜 종료는 `app.quit()`(트레이 "종료") → `quitting=true`라서 스티커의 "열림" 상태가 유지됨.
 - 자동 실행은 `app.setLoginItemSettings({ args: ['--hidden'] })` (HKCU\...\Run). 개발 실행에선 electron.exe가 등록되므로 `app.isPackaged`일 때만 켤 수 있다.
-- 성능·강도 테스트: `npm.cmd run stress` (`tests/stress.js`). 목록·저장 쪽을 고치면 돌려서 README 표와 비교.
+- 성능·강도 테스트: `npm.cmd run stress` (`tests/stress.js`). 목록·저장 쪽을 고치면 돌려서 `tests/측정기록.md`와 비교.
+  남길 만한 회차는 `$env:STRESS_LABEL='…'; npm.cmd run stress:record` → `tests/records/` + 측정기록.md 표 자동 추가, "회차별 메모"는 직접 적는다.
+  테스트는 가려진 창 그리기 쉬기를 끄고 돌린다(안 그러면 프레임 대기가 멈춤). 한 상황 2분 넘으면 시간 초과로 기록.
   목록은 메모마다 칸을 캐시(`itemCache`)하고 바뀐 칸만 고친다(`patchItem`) — 전체 다시 그리기(`renderList`)는 검색·시작 때만.
   편집기 `flush()`는 기다리는 저장이 있을 때만 저장한다 (메모를 열기만 해도 수정 시각이 바뀌던 버그 방지).
 - 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins).

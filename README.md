@@ -48,6 +48,9 @@ $env:STRESS_NOTES=5000; $env:STRESS_STICKY=10; npm.cmd run stress   # 개수 바
 임시 폴더에 큰 데이터를 만들어 앱을 띄우고 11가지 상황(대기·검색·메모 전환·연속 입력·체크리스트 500개·큰 이미지 20장·스크롤·스티커 30개·동기화·스티커 열고 닫기 50번·메모 200개 만들고 지우기)에서
 CPU·GPU·메모리, 프레임 간격, 긴 작업(50ms 넘게 화면을 막은 작업), 메인 프로세스 지연, 충돌을 잰다. 결과는 `tests/results/*.json` (git 제외). 스티커 창이 실제로 화면에 떴다 사라진다.
 
+**측정 기록은 [tests/측정기록.md](tests/측정기록.md)** 에 회차별로 남긴다. 남길 때는 `$env:STRESS_LABEL='바꾼 내용'; npm.cmd run stress:record`
+→ `tests/records/`에 원본 JSON 저장 + 측정기록.md에 표 자동 추가.
+
 2026-12-01 결과 (Core Ultra 7 258V, Arc 140V, 32GB, 메모 2,000개):
 
 | 상황 | 결과 |
