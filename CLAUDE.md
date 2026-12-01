@@ -9,4 +9,7 @@
 - 본문 붙여넣기는 이미지 외엔 서식 없는 글자로만 들어간다(외부 HTML 차단 목적) — 바꿀 때 보안 고려.
 - 설치 파일(.exe) 빌드는 사용자가 요청할 때만: `npm.cmd run dist` → `dist\ListUp-Setup-<버전>.exe`.
   새 버전이면 `package.json`의 `version`부터 올린다. `dist/`는 git에 넣지 않는다.
+- 메인 창 X는 트레이로 숨기기만 한다. 진짜 종료는 `app.quit()`(트레이 "종료") → `quitting=true`라서 스티커의 "열림" 상태가 유지됨.
+- 자동 실행은 `app.setLoginItemSettings({ args: ['--hidden'] })` (HKCU\...\Run). 개발 실행에선 electron.exe가 등록되므로 `app.isPackaged`일 때만 켤 수 있다.
+- 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins).
 - 데이터 폴더는 `main.js`에서 `%APPDATA%\listup`으로 고정 (productName이 한글이라 기본값이면 `%APPDATA%\리스트업`이 됨).
