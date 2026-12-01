@@ -20,6 +20,13 @@ const tmp = path.join(os.tmpdir(), `listup-stress-${Date.now()}`);
 fs.mkdirSync(tmp, { recursive: true });
 app.setPath('userData', tmp);
 
+// 다른 창에 가려지거나 최소화돼도 화면을 계속 그리게 함 (측정용).
+// 실제 앱은 가려진 창 그리기를 쉬어서 CPU를 아끼는데, 그러면 프레임을 기다리는 측정이 멈추거나 숫자가 튐.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 // 삭제 확인 창은 자동으로 "삭제"를 누른 것으로 처리
 dialog.showMessageBox = async () => ({ response: 0 });
 
@@ -106,7 +113,16 @@ async function phase(name, fn, { idle = false } = {}) {
   mainLagMax = 0;
   await js(PERF_RESET);
   const t0 = performance.now();
-  const extra = (await fn()) || {};
+  // 한 상황이 2분을 넘기면 "시간 초과"로 적고 다음으로 (테스트가 영원히 멈추지 않게)
+  const TIMEOUT = 120000;
+  let timer;
+  const extra =
+    (await Promise.race([
+      fn(),
+      new Promise((r) => (timer = setTimeout(() => r({ timeout: true }), TIMEOUT))),
+    ])) || {};
+  clearTimeout(timer);
+  if (extra.timeout) crashes.push(`시간 초과(2분): ${name}`);
   const ms = performance.now() - t0;
   await wait(600); // 마지막 측정값 받기
   const p = await js(PERF_READ);
