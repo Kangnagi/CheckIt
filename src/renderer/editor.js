@@ -196,7 +196,8 @@ class NoteEditor {
       sel.removeAllRanges();
       sel.addRange(r);
     }
-    const html = urls.map((u) => `<img src="${u}" alt="">`).join('') + '<br>';
+    // lazy·async: 화면 밖 이미지는 보일 때 불러오고, 해석은 화면을 막지 않게
+    const html = urls.map((u) => `<img src="${u}" alt="" loading="lazy" decoding="async">`).join('') + '<br>';
     document.execCommand('insertHTML', false, html);
   }
 

@@ -97,7 +97,7 @@ function createMainWindow({ show = true } = {}) {
     icon: ICON_PATH,
     show: false,
     backgroundColor: '#f7f6f3',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false }, // 맞춤법 검사기는 창마다 메모리를 먹고 본문에서도 꺼 둠
   });
   mainWin.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (show) mainWin.once('ready-to-show', () => mainWin.show());
@@ -206,7 +206,7 @@ function openSticky(noteId) {
     skipTaskbar: true,
     title: note.title || '스티커메모',
     backgroundColor: '#fff7b8',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false }, // 맞춤법 검사기는 창마다 메모리를 먹고 본문에서도 꺼 둠
   });
   win.loadFile(path.join(__dirname, 'renderer', 'sticky.html'), { query: { id: noteId } });
   stickyWins.set(noteId, win);
