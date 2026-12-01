@@ -1,0 +1,16 @@
+{
+  "name": "listup",
+  "productName": "리스트업",
+  "version": "0.1.0",
+  "description": "메모장 + 스티커메모 + 이미지 첨부 + 체크리스트 (Windows 데스크톱 앱)",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "Kangnagi",
+  "license": "UNLICENSED",
+  "private": true,
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
