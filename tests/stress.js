@@ -1,5 +1,6 @@
 // 리스트업 성능·강도 테스트
 // 실행: npm.cmd run stress   (메모 개수 바꾸기: $env:STRESS_NOTES=5000; npm.cmd run stress)
+// 기록 남기기: $env:STRESS_LABEL='무엇을 바꿨는지'; npm.cmd run stress:record  → tests/records/ + tests/측정기록.md
 // 임시 데이터 폴더에 메모를 잔뜩 만들어 앱을 띄운 뒤, 여러 상황에서
 // CPU·GPU·메모리 사용량, 화면 끊김(프레임 간격·긴 작업), 메인 프로세스 지연, 충돌 여부를 잰다.
 process.env.LISTUP_TEST = '1';
@@ -11,7 +12,10 @@ const crypto = require('crypto');
 
 const N_NOTES = Number(process.env.STRESS_NOTES || 2000);
 const N_STICKY = Number(process.env.STRESS_STICKY || 30);
-const OUT_DIR = path.join(__dirname, 'results');
+const OUT_DIR = path.join(__dirname, 'results'); // 그냥 돌려 본 결과 (git 제외)
+const RECORD_DIR = path.join(__dirname, 'records'); // 남겨 둘 측정 기록 (git 포함)
+const LOG_MD = path.join(__dirname, '측정기록.md');
+const { toMarkdown } = require('./report');
 const tmp = path.join(os.tmpdir(), `listup-stress-${Date.now()}`);
 fs.mkdirSync(tmp, { recursive: true });
 app.setPath('userData', tmp);
@@ -307,7 +311,20 @@ app.whenReady().then(async () => {
     crashes.push('data.json 읽기 실패: ' + e.message);
   }
 
+  // 어떤 코드로 잰 건지 남김 (커밋 + 커밋 안 된 변경이 있으면 표시)
+  let commit = '';
+  try {
+    const { execSync } = require('child_process');
+    const cwd = path.join(__dirname, '..');
+    commit = execSync('git rev-parse --short HEAD', { cwd, encoding: 'utf8' }).trim();
+    if (execSync('git status --porcelain -- src', { cwd, encoding: 'utf8' }).trim()) commit += ' (+ 커밋 안 된 변경)';
+  } catch {
+    /* git 없음 */
+  }
+
   const summary = {
+    label: process.env.STRESS_LABEL || '',
+    commit,
     date: new Date().toISOString(),
     machine: { cpu: os.cpus()[0].model, cores: os.cpus().length, ramGB: Math.round(os.totalmem() / 1073741824) },
     electron: process.versions.electron,
@@ -321,11 +338,21 @@ app.whenReady().then(async () => {
     crashes,
     phases: results,
   };
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-  fs.writeFileSync(path.join(OUT_DIR, `stress-${stamp}.json`), JSON.stringify(summary, null, 2));
+  // 기본은 tests/results/ (git 제외). STRESS_RECORD=1 이면 tests/records/ 에 남기고 측정기록.md 에 표를 덧붙임
+  const record = !!process.env.STRESS_RECORD;
+  const dir = record ? RECORD_DIR : OUT_DIR;
+  fs.mkdirSync(dir, { recursive: true });
+  const local = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const slug = (summary.label || 'run').replace(/[^\w가-힣-]+/g, '-').slice(0, 40);
+  const base = `${local}_${slug}`;
+  fs.writeFileSync(path.join(dir, `${base}.json`), JSON.stringify(summary, null, 2));
+  const md = toMarkdown(summary, `${local.slice(0, 10)} ${local.slice(11).replace('-', ':')} — ${summary.label || '측정'}`);
+  if (record) {
+    fs.appendFileSync(LOG_MD, `\n${md}\n원본: [records/${base}.json](records/${base}.json)\n`);
+  }
   log('SUMMARY ' + JSON.stringify({ ...summary, phases: undefined }));
-  log('결과 파일: tests/results/stress-' + stamp + '.json');
+  log(`결과 파일: tests/${record ? 'records' : 'results'}/${base}.json${record ? ' · tests/측정기록.md 에 추가함' : ''}`);
+  console.log(md);
 
   app.quit();
   setTimeout(() => fs.rmSync(tmp, { recursive: true, force: true }), 0);
