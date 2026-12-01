@@ -17,7 +17,12 @@ if (!app.requestSingleInstanceLock()) {
   process.exit(0);
 }
 
-const DATA_DIR = app.getPath('userData'); // %APPDATA%\listup
+// 데이터 폴더를 %APPDATA%\listup 으로 고정 (개발 실행과 설치본이 같은 데이터를 씀)
+// 점검용 실행처럼 앞에서 userData를 따로 지정했으면 그걸 존중
+if (path.basename(app.getPath('userData')) === app.getName()) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'listup'));
+}
+const DATA_DIR = app.getPath('userData');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 const IMG_DIR = path.join(DATA_DIR, 'images');
 fs.mkdirSync(IMG_DIR, { recursive: true });
