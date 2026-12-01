@@ -12,8 +12,40 @@ function upsert(n) {
   const i = notes.findIndex((x) => x.id === n.id);
   if (i >= 0) notes[i] = n;
   else notes.unshift(n);
-  renderList();
+  patchItem(n);
   if (n.id === currentId) renderMeta(n);
+}
+
+// 메모 하나가 바뀌었을 때 그 칸만 고침 (저장될 때마다 2,000칸을 다시 그리지 않도록)
+function patchItem(n) {
+  const list = $('#noteList');
+  if ($('#search').value.trim() || !list.firstElementChild) return scheduleRender(); // 검색 중엔 걸러야 하니 통째로
+  const old = itemCache.get(n.id);
+  const oldLi = old && old.li;
+  const it = listItem(n);
+  it.li.classList.toggle('active', n.id === currentId);
+  if (oldLi && oldLi !== it.li && oldLi.isConnected) oldLi.replaceWith(it.li);
+  // 가장 최근에 고친 메모면 맨 위로 (목록은 고친 시각 순)
+  const first = list.firstElementChild;
+  const firstNote = first && notes.find((x) => x.id === first.dataset.id);
+  if (!it.li.isConnected || (first !== it.li && (!firstNote || n.updatedAt >= firstNote.updatedAt))) list.prepend(it.li);
+}
+
+function removeItem(id) {
+  const hit = itemCache.get(id);
+  if (hit) hit.li.remove();
+  itemCache.delete(id);
+}
+
+// 목록 다시 그리기는 한 화면 갱신(프레임)에 한 번만 — 저장·동기화가 몰려도 여러 번 그리지 않음
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    renderList();
+  });
 }
 
 // ───── 목록 ─────
@@ -25,42 +57,74 @@ function fmtTime(ts) {
   return d.toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' });
 }
 
+// 메모마다 목록 칸(li)과 검색용 글자를 만들어 두고, 메모가 바뀌었을 때만 다시 만듦
+// (예전엔 글자 하나 칠 때마다 모든 메모 본문을 다시 해석해서 메모가 많으면 느렸음)
+const itemCache = new Map(); // id → { key, li, haystack }
+
+function listItem(n) {
+  const key = `${n.updatedAt}|${n.color}|${n.sticky && n.sticky.open}|${n.title}`;
+  const hit = itemCache.get(n.id);
+  if (hit && hit.key === key) return hit;
+
+  const text = htmlToText(n.html);
+  const checkText = (n.checklist || []).map((i) => i.text).join(' ');
+  const total = (n.checklist || []).length;
+  const done = (n.checklist || []).filter((i) => i.done).length;
+  const hasImg = /<img/i.test(n.html || '');
+  const firstLine = text.split('\n')[0];
+
+  const li = document.createElement('li');
+  li.className = 'note-item';
+  li.dataset.id = n.id;
+  applyColor(li, n.color);
+  li.innerHTML = `
+    <div class="ni-top">
+      <span class="ni-title"></span>
+      ${n.sticky && n.sticky.open ? '<span class="ni-badge" title="스티커로 떠 있음">📌</span>' : ''}
+    </div>
+    <div class="ni-preview"></div>
+    <div class="ni-meta">
+      <span>${fmtTime(n.updatedAt)}</span>
+      ${hasImg ? '<span>🖼</span>' : ''}
+      ${total ? `<span class="${done === total ? 'all-done' : ''}">☑ ${done}/${total}</span>` : ''}
+    </div>`;
+  li.querySelector('.ni-title').textContent = n.title || firstLine || '제목 없음';
+  li.querySelector('.ni-preview').textContent = n.title ? firstLine : text.split('\n')[1] || '';
+  const entry = { key, li, haystack: `${n.title} ${text} ${checkText}`.toLowerCase() };
+  itemCache.set(n.id, entry);
+  return entry;
+}
+
 function renderList() {
   const q = $('#search').value.trim().toLowerCase();
-  const list = $('#noteList');
-  list.innerHTML = '';
   const sorted = [...notes].sort((a, b) => b.updatedAt - a.updatedAt);
+  const lis = [];
   for (const n of sorted) {
-    const text = htmlToText(n.html);
-    const checkText = (n.checklist || []).map((i) => i.text).join(' ');
-    if (q && !`${n.title} ${text} ${checkText}`.toLowerCase().includes(q)) continue;
-
-    const total = (n.checklist || []).length;
-    const done = (n.checklist || []).filter((i) => i.done).length;
-    const hasImg = /<img/i.test(n.html || '');
-    const firstLine = text.split('\n')[0];
-
-    const li = document.createElement('li');
-    li.className = 'note-item' + (n.id === currentId ? ' active' : '');
-    applyColor(li, n.color);
-    li.innerHTML = `
-      <div class="ni-top">
-        <span class="ni-title"></span>
-        ${n.sticky && n.sticky.open ? '<span class="ni-badge" title="스티커로 떠 있음">📌</span>' : ''}
-      </div>
-      <div class="ni-preview"></div>
-      <div class="ni-meta">
-        <span>${fmtTime(n.updatedAt)}</span>
-        ${hasImg ? '<span>🖼</span>' : ''}
-        ${total ? `<span class="${done === total ? 'all-done' : ''}">☑ ${done}/${total}</span>` : ''}
-      </div>`;
-    li.querySelector('.ni-title').textContent = n.title || firstLine || '제목 없음';
-    li.querySelector('.ni-preview').textContent = n.title ? firstLine : text.split('\n')[1] || '';
-    li.addEventListener('click', () => select(n.id));
-    list.append(li);
+    const it = listItem(n);
+    if (q && !it.haystack.includes(q)) continue;
+    it.li.classList.toggle('active', n.id === currentId);
+    lis.push(it.li);
+  }
+  $('#noteList').replaceChildren(...lis);
+  // 지워진 메모의 칸은 버림
+  if (itemCache.size > notes.length) {
+    const alive = new Set(notes.map((n) => n.id));
+    for (const id of itemCache.keys()) if (!alive.has(id)) itemCache.delete(id);
   }
   $('#empty').hidden = notes.length > 0;
   if (!notes.length) $('#editorWrap').hidden = true;
+}
+
+// 목록 클릭은 한 곳에서 처리 (칸마다 이벤트를 달지 않음)
+$('#noteList').addEventListener('click', (e) => {
+  const li = e.target.closest('.note-item');
+  if (li) select(li.dataset.id);
+});
+
+function markActive() {
+  for (const li of $('#noteList').querySelectorAll('.note-item.active')) li.classList.remove('active');
+  const hit = itemCache.get(currentId);
+  if (hit) hit.li.classList.add('active');
 }
 
 // ───── 선택/편집 ─────
@@ -71,7 +135,7 @@ function select(id) {
   $('#editorWrap').hidden = false;
   editor.load(n);
   renderMeta(n);
-  renderList();
+  markActive(); // 목록 전체를 다시 그리지 않고 선택 표시만 옮김
 }
 
 function renderMeta(n) {
@@ -87,9 +151,12 @@ function renderMeta(n) {
 
 async function createNote() {
   editor.flush();
+  const hadQuery = !!$('#search').value;
   $('#search').value = '';
   const n = await window.listup.create();
   notes.unshift(n);
+  if (hadQuery) renderList(); // 검색어를 지웠으니 목록 전체를 다시
+  else patchItem(n); // 새 칸만 맨 위에 추가
   select(n.id);
   editor.titleEl.focus();
 }
@@ -133,7 +200,7 @@ $('#delBtn').addEventListener('click', async () => {
 
 $('#newBtn').addEventListener('click', createNote);
 $('#emptyNew').addEventListener('click', createNote);
-$('#search').addEventListener('input', renderList);
+$('#search').addEventListener('input', scheduleRender);
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === 'n') {
@@ -160,7 +227,8 @@ window.listup.onDeleted((id) => {
     if (notes.length) select([...notes].sort((a, b) => b.updatedAt - a.updatedAt)[0].id);
     else $('#editorWrap').hidden = true;
   }
-  renderList();
+  removeItem(id);
+  if (!notes.length) renderList(); // 빈 화면 안내 표시
 });
 window.listup.onSelect((id) => select(id));
 

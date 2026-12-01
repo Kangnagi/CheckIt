@@ -101,6 +101,9 @@ body.main {
   flex: 1;
 }
 .note-item {
+  /* 화면 밖 칸은 그리기 생략 → 메모가 수천 개여도 목록이 가벼움 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
   padding: 9px 10px 9px 14px;
   margin-bottom: 4px;
   border-radius: 8px;
