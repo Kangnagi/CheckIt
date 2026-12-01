@@ -1,6 +1,6 @@
 // 리스트업 — 메인 프로세스
 // 역할: 창 관리(메인 창 + 스티커 창들), 데이터 저장(JSON 파일), 이미지 파일 저장, 창 사이 동기화
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, Tray, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -30,13 +30,14 @@ fs.mkdirSync(IMG_DIR, { recursive: true });
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'];
 
 // ───────── 데이터 ─────────
-let db = { notes: [] };
+let db = { notes: [], settings: {} };
 try {
   db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   if (!Array.isArray(db.notes)) db.notes = [];
 } catch {
   /* 첫 실행이면 파일이 없음 */
 }
+db.settings ||= {};
 
 let saveTimer = null;
 function scheduleSave() {
@@ -80,22 +81,89 @@ function broadcast(channel, payload, exceptWebContents) {
 let mainWin = null;
 const stickyWins = new Map(); // noteId → BrowserWindow
 let quitting = false;
+let tray = null;
 
-function createMainWindow() {
+const ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
+
+function createMainWindow({ show = true } = {}) {
   mainWin = new BrowserWindow({
     width: 1100,
     height: 720,
     minWidth: 640,
     minHeight: 420,
     title: '리스트업',
+    icon: ICON_PATH,
+    show: false,
     backgroundColor: '#f7f6f3',
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   mainWin.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (show) mainWin.once('ready-to-show', () => mainWin.show());
+
+  // X를 눌러도 끄지 않고 트레이로 숨김 (스티커는 그대로). 완전 종료는 트레이 메뉴의 "종료"
+  mainWin.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    mainWin.hide();
+    if (!db.settings.trayHintShown && tray) {
+      tray.displayBalloon({
+        iconType: 'info',
+        title: '리스트업은 계속 실행 중이에요',
+        content: '작업 표시줄 오른쪽 트레이 아이콘을 누르면 다시 열려요. 끄려면 아이콘 우클릭 → 종료.',
+      });
+      db.settings.trayHintShown = true;
+      scheduleSave();
+    }
+  });
   mainWin.on('closed', () => {
     mainWin = null;
-    app.quit(); // 메인 창을 닫으면 앱 전체 종료 (열린 스티커는 다음 실행 때 복원)
   });
+}
+
+function showMain(noteId) {
+  if (!mainWin) createMainWindow();
+  if (mainWin.isMinimized()) mainWin.restore();
+  mainWin.show();
+  mainWin.focus();
+  if (!noteId) return;
+  const send = () => mainWin.webContents.send('main:selectNote', noteId);
+  if (mainWin.webContents.isLoading()) mainWin.webContents.once('did-finish-load', send);
+  else send();
+}
+
+// ───────── 트레이 ─────────
+function createNoteAndBroadcast() {
+  const note = newNote();
+  db.notes.unshift(note);
+  scheduleSave();
+  broadcast('note:created', note);
+  return note;
+}
+
+function buildTrayMenu() {
+  const stickyCount = stickyWins.size;
+  return Menu.buildFromTemplate([
+    { label: '리스트업 열기', click: () => showMain() },
+    { label: '새 메모', click: () => showMain(createNoteAndBroadcast().id) },
+    { label: '새 스티커메모', click: () => openSticky(createNoteAndBroadcast().id) },
+    {
+      label: `스티커 모두 앞으로 (${stickyCount})`,
+      enabled: stickyCount > 0,
+      click: () => stickyWins.forEach((w) => !w.isDestroyed() && (w.show(), w.moveTop())),
+    },
+    { type: 'separator' },
+    { label: '종료', click: () => app.quit() },
+  ]);
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(ICON_PATH).resize({ width: 16, height: 16, quality: 'best' }));
+  tray.setToolTip('리스트업');
+  tray.on('click', () => showMain());
+  // 메뉴는 열 때마다 새로 만들어 스티커 개수를 최신으로
+  tray.on('right-click', () => tray.popUpContextMenu(buildTrayMenu()));
+  // 자동 점검 스크립트에서만 쓰는 손잡이
+  if (process.env.LISTUP_TEST) global.__listupTest = { tray, buildTrayMenu, stickyWins };
 }
 
 function openSticky(noteId) {
@@ -217,15 +285,7 @@ ipcMain.handle('sticky:setOnTop', (_e, id, onTop) => {
 });
 
 // 메인 창을 띄우고 해당 메모를 열기 (스티커의 "크게 보기" 버튼)
-ipcMain.handle('main:focusNote', (_e, id) => {
-  if (!mainWin) createMainWindow();
-  if (mainWin.isMinimized()) mainWin.restore();
-  mainWin.show();
-  mainWin.focus();
-  const send = () => mainWin.webContents.send('main:selectNote', id);
-  if (mainWin.webContents.isLoading()) mainWin.webContents.once('did-finish-load', send);
-  else send();
-});
+ipcMain.handle('main:focusNote', (_e, id) => showMain(id));
 
 // 이미지 저장: 화면에서 붙여넣기/끌어놓기한 이미지 바이트를 파일로 저장하고 주소를 돌려줌
 function storeImageBuffer(buffer, ext) {
@@ -261,12 +321,8 @@ function cleanupImages() {
 }
 
 // ───────── 앱 시작/종료 ─────────
-app.on('second-instance', () => {
-  if (!mainWin) createMainWindow();
-  if (mainWin.isMinimized()) mainWin.restore();
-  mainWin.show();
-  mainWin.focus();
-});
+// 이미 실행 중일 때 바로가기를 또 누르면 → 숨어 있던 메인 창을 보여 줌
+app.on('second-instance', () => showMain());
 
 app.whenReady().then(() => {
   protocol.handle('listup', (req) => {
@@ -285,6 +341,7 @@ app.whenReady().then(() => {
   });
 
   Menu.setApplicationMenu(null);
+  createTray();
   createMainWindow();
   // 지난번에 열려 있던 스티커 다시 띄우기
   for (const n of db.notes) if (n.sticky && n.sticky.open) openSticky(n.id);
@@ -295,6 +352,6 @@ app.on('before-quit', () => {
   quitting = true;
 });
 
-// 메인 창을 닫으면 앱 전체 종료 (스티커도 함께 닫히고, 다음 실행 때 복원)
-app.on('window-all-closed', () => app.quit());
+// 창이 다 닫혀도 트레이에 남아 있음 (종료는 트레이 메뉴에서)
+app.on('window-all-closed', () => {});
 app.on('will-quit', saveNow);
