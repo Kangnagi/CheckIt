@@ -1,7 +1,7 @@
 {
   "name": "listup",
   "productName": "리스트업",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "메모장 + 스티커메모 + 이미지 첨부 + 체크리스트 (Windows 데스크톱 앱)",
   "main": "src/main.js",
   "scripts": {
