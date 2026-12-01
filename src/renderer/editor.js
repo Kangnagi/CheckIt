@@ -11,13 +11,19 @@ const COLORS = {
 };
 
 function debounce(fn, ms) {
-  let t;
+  let t = null;
   const d = (...args) => {
     clearTimeout(t);
-    t = setTimeout(() => fn(...args), ms);
+    t = setTimeout(() => {
+      t = null;
+      fn(...args);
+    }, ms);
   };
+  // 기다리는 저장이 있을 때만 바로 실행 (없으면 아무것도 안 함 → 메모를 열기만 해도 "수정됨"이 되는 문제 방지)
   d.flush = (...args) => {
+    if (t === null) return;
     clearTimeout(t);
+    t = null;
     fn(...args);
   };
   return d;
@@ -235,7 +241,7 @@ class NoteEditor {
       item.done = box.checked;
       li.classList.toggle('done', item.done);
       this.updateProgress();
-      this.saveList.flush();
+      this.saveList(); // 빠르게 여러 개 체크해도 저장은 한 번에 (메모 전환·창 닫기 때는 flush로 바로 저장됨)
     });
     text.addEventListener('input', () => {
       item.text = text.value;
@@ -287,7 +293,7 @@ class NoteEditor {
       t.setSelectionRange(t.value.length, t.value.length);
     }
     this.updateProgress();
-    this.saveList.flush();
+    this.saveList();
   }
 }
 
