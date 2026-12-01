@@ -10,7 +10,9 @@ const on = (channel) => (cb) => {
 contextBridge.exposeInMainWorld('listup', {
   list: () => ipcRenderer.invoke('notes:list'),
   get: (id) => ipcRenderer.invoke('notes:get', id),
-  create: () => ipcRenderer.invoke('notes:create'),
+  create: (opts) => ipcRenderer.invoke('notes:create', opts), // opts.parentId: 이 메모 안에 만들기
+  organize: (id, patch) => ipcRenderer.invoke('notes:organize', id, patch), // 위치·순서·아이콘·즐겨찾기
+  duplicate: (id) => ipcRenderer.invoke('notes:duplicate', id),
   update: (id, patch) => ipcRenderer.invoke('notes:update', id, patch),
   remove: (id) => ipcRenderer.invoke('notes:delete', id),
 

@@ -14,7 +14,13 @@
 - 성능·강도 테스트: `npm.cmd run stress` (`tests/stress.js`). 목록·저장 쪽을 고치면 돌려서 `tests/측정기록.md`와 비교.
   남길 만한 회차는 `$env:STRESS_LABEL='…'; npm.cmd run stress:record` → `tests/records/` + 측정기록.md 표 자동 추가, "회차별 메모"는 직접 적는다.
   테스트는 가려진 창 그리기 쉬기를 끄고 돌린다(안 그러면 프레임 대기가 멈춤). 한 상황 2분 넘으면 시간 초과로 기록.
-  목록은 메모마다 칸을 캐시(`itemCache`)하고 바뀐 칸만 고친다(`patchItem`) — 전체 다시 그리기(`renderList`)는 검색·시작 때만.
+  목록은 메모마다 칸을 캐시(`itemCache`)하고 바뀐 칸만 고친다(`patchItem`, 새 메모 `insertNew`, 지운 메모 `removeNoteRow`)
+  — 전체 다시 그리기(`renderList`)는 검색·시작·위치가 바뀔 때만. 지울 때마다 통째로 그렸더니 200개 만들기→지우기가 18.7초까지 느려졌었음.
+- 목록 정리(Notion식 트리, 0.4.0~): 메모마다 `parentId`(상위 메모, 맨 바깥은 null)·`order`(형제 사이 순서, 사이에 끼울 땐 앞뒤 평균)·`icon`·`favorite`(넣은 시각, 0=아님).
+  정리 변경은 `notes:organize`로 — `updatedAt`("고친 날")을 바꾸지 않는다. 고리(자기 하위 안으로 옮기기)는 메인에서도 막음(`makesCycle`).
+  메모를 지우면 하위 메모는 한 단계 위로 옮긴다(지우지 않음). 펼친 메모 목록은 메인 창 localStorage(`listup.expanded`).
+  목록 칸은 한 줄이고 `.note-item`(강도 테스트가 이 이름으로 칸을 찾음), 즐겨찾기·검색 결과 칸은 `.note-item.flat`.
+  끌기 시작할 때 목록 위에 뭔가를 새로 띄우면 칸들이 밀려 놓을 자리가 어긋남 — 레이아웃을 바꾸지 말 것.
   편집기 `flush()`는 기다리는 저장이 있을 때만 저장한다 (메모를 열기만 해도 수정 시각이 바뀌던 버그 방지).
 - 스티커 제목 칸 끌기는 `-webkit-app-region: drag`를 쓰지 않고 직접 옮긴다(그걸 쓰면 Windows가 마우스를 가로채 더블클릭으로 제목 수정이 안 됨).
   화면은 `sticky:moveStart/move/moveEnd`만 보내고, 메인이 `screen.getCursorScreenPoint()`로 위치를 계산해 `setBounds`.

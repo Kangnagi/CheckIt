@@ -44,6 +44,22 @@ if (db.settings && !db.settings.onTopDefaultOff) {
 }
 db.settings ||= {};
 
+// 목록 정리(0.4.0~): 메모 안에 메모(parentId), 직접 정한 순서(order), 아이콘(icon), 즐겨찾기(favorite = 넣은 시각, 0이면 아님)
+// 예전 메모엔 순서가 없음 → 예전 목록처럼 최근 고친 순으로 매김
+if (db.notes.some((n) => typeof n.order !== 'number')) {
+  [...db.notes].sort((a, b) => b.updatedAt - a.updatedAt).forEach((n, i) => {
+    if (typeof n.order !== 'number') n.order = i;
+  });
+}
+{
+  const ids = new Set(db.notes.map((n) => n.id));
+  for (const n of db.notes) {
+    if (!n.parentId || !ids.has(n.parentId)) n.parentId = null; // 상위 메모가 없어졌으면 맨 위로
+    n.icon ||= '';
+    n.favorite ||= 0;
+  }
+}
+
 let saveTimer = null;
 function scheduleSave() {
   clearTimeout(saveTimer);
@@ -60,8 +76,20 @@ function saveNow() {
 
 const findNote = (id) => db.notes.find((n) => n.id === id);
 
-function newNote() {
+const siblingsOf = (parentId) => db.notes.filter((n) => n.parentId === parentId);
+
+// 맨 위(가장 작은 순서보다 1 작게) 또는 맨 아래 순서 값
+function edgeOrder(parentId, atEnd) {
+  const sib = siblingsOf(parentId);
+  if (!sib.length) return 0;
+  const orders = sib.map((n) => n.order);
+  return atEnd ? Math.max(...orders) + 1 : Math.min(...orders) - 1;
+}
+
+// 맨 위 메모는 목록 맨 위에, 하위 메모는 그 메모 안 맨 아래에 (Notion과 같음)
+function newNote(parentId = null) {
   const now = Date.now();
+  if (parentId && !findNote(parentId)) parentId = null;
   return {
     id: crypto.randomUUID(),
     title: '',
@@ -70,8 +98,18 @@ function newNote() {
     color: 'yellow',
     createdAt: now,
     updatedAt: now,
+    parentId,
+    order: edgeOrder(parentId, !!parentId),
+    icon: '',
+    favorite: 0,
     sticky: { open: false, onTop: false, bounds: null }, // 항상 위는 📍로 직접 켤 때만
   };
+}
+
+// id 메모를 parentId 아래로 옮기면 고리(자기 자신 안으로)가 생기는지
+function makesCycle(id, parentId) {
+  for (let p = parentId; p; p = findNote(p)?.parentId) if (p === id) return true;
+  return false;
 }
 
 // 모든 창에 변경 알림 (보낸 창은 제외 — 입력 중 커서가 튀지 않도록)
@@ -149,7 +187,7 @@ function setAutoStart(on) {
 }
 
 function createNoteAndBroadcast() {
-  const note = newNote();
+  const note = newNote(null);
   db.notes.unshift(note);
   scheduleSave();
   broadcast('note:created', note);
@@ -256,11 +294,50 @@ function closeSticky(noteId) {
 ipcMain.handle('notes:list', () => db.notes);
 ipcMain.handle('notes:get', (_e, id) => findNote(id) || null);
 
-ipcMain.handle('notes:create', (e) => {
-  const note = newNote();
+ipcMain.handle('notes:create', (e, opts = {}) => {
+  const note = newNote(opts.parentId || null);
   db.notes.unshift(note);
   scheduleSave();
   broadcast('note:created', note, e.sender);
+  return note;
+});
+
+// 목록 정리: 위치·순서·아이콘·즐겨찾기. 내용이 바뀐 건 아니라서 "고친 날"은 그대로 둔다
+ipcMain.handle('notes:organize', (e, id, patch) => {
+  const note = findNote(id);
+  if (!note) return null;
+  if ('parentId' in patch) {
+    const p = patch.parentId || null;
+    if (p && (!findNote(p) || makesCycle(id, p))) return null;
+    note.parentId = p;
+  }
+  if (Number.isFinite(patch.order)) note.order = patch.order;
+  if (typeof patch.icon === 'string') note.icon = patch.icon.slice(0, 16);
+  if ('favorite' in patch) note.favorite = patch.favorite ? Date.now() : 0;
+  scheduleSave();
+  broadcast('note:updated', note, e.sender);
+  return note;
+});
+
+// 복제: 바로 아래에 같은 내용의 메모 (이미지 파일은 같이 씀 — 어느 메모든 쓰는 한 지워지지 않음)
+ipcMain.handle('notes:duplicate', (_e, id) => {
+  const src = findNote(id);
+  if (!src) return null;
+  const next = siblingsOf(src.parentId)
+    .filter((n) => n.order > src.order)
+    .reduce((m, n) => Math.min(m, n.order), Infinity);
+  const note = {
+    ...newNote(src.parentId),
+    title: src.title ? `${src.title} (사본)` : '',
+    html: src.html,
+    checklist: src.checklist.map((i) => ({ ...i, id: crypto.randomUUID() })),
+    color: src.color,
+    icon: src.icon,
+    order: next === Infinity ? src.order + 1 : (src.order + next) / 2,
+  };
+  db.notes.unshift(note);
+  scheduleSave();
+  broadcast('note:created', note); // 보낸 창도 이걸로 목록에 넣음
   return note;
 });
 
@@ -283,6 +360,7 @@ ipcMain.handle('notes:delete', async (e, id) => {
   const note = findNote(id);
   if (!note) return false;
   const owner = BrowserWindow.fromWebContents(e.sender);
+  const kids = siblingsOf(id).sort((a, b) => a.order - b.order);
   const { response } = await dialog.showMessageBox(owner, {
     type: 'warning',
     buttons: ['삭제', '취소'],
@@ -290,10 +368,24 @@ ipcMain.handle('notes:delete', async (e, id) => {
     cancelId: 1,
     title: '메모 삭제',
     message: `"${note.title || '제목 없음'}" 메모를 삭제할까요?`,
-    detail: '삭제하면 되돌릴 수 없습니다.',
+    detail:
+      '삭제하면 되돌릴 수 없습니다.' +
+      (kids.length ? `\n안에 있는 메모 ${kids.length}개는 지워지지 않고 한 단계 위로 옮겨집니다.` : ''),
   });
   if (response !== 0) return false;
   closeSticky(id);
+  // 하위 메모는 지운 메모 자리에 순서 그대로 꺼내 놓음
+  if (kids.length) {
+    const next = siblingsOf(note.parentId)
+      .filter((n) => n.order > note.order)
+      .reduce((m, n) => Math.min(m, n.order), Infinity);
+    const gap = next === Infinity ? 1 : next - note.order;
+    kids.forEach((k, i) => {
+      k.parentId = note.parentId;
+      k.order = note.order + (gap * (i + 1)) / (kids.length + 1);
+      broadcast('note:updated', k);
+    });
+  }
   db.notes = db.notes.filter((n) => n.id !== id);
   scheduleSave();
   cleanupImages();

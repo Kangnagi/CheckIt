@@ -16,8 +16,31 @@
         <button id="newBtn" class="primary" title="새 메모 (Ctrl+N)">＋ 새 메모</button>
       </div>
       <input id="search" class="search" placeholder="검색 (Ctrl+F)" />
-      <ul id="noteList" class="note-list"></ul>
+      <div id="sideScroll" class="side-scroll">
+        <section id="favSection" class="side-section" hidden>
+          <div class="side-label">즐겨찾기</div>
+          <ul id="favList" class="note-list"></ul>
+        </section>
+        <section class="side-section">
+          <div class="side-label" id="treeLabel">
+            <span id="treeLabelText">메모</span>
+            <button id="newRootBtn" class="side-label-btn" title="새 메모">＋</button>
+          </div>
+          <ul id="noteList" class="note-list"></ul>
+          <div id="rootDrop" class="root-drop" title="여기에 놓으면 맨 바깥 맨 아래로"></div>
+        </section>
+      </div>
     </aside>
+
+    <!-- 목록 우클릭·⋯ 메뉴, 아이콘 고르기 -->
+    <div id="ctxMenu" class="ctx-menu" hidden></div>
+    <div id="iconPicker" class="icon-picker" hidden>
+      <div id="iconGrid" class="icon-grid"></div>
+      <div class="icon-row">
+        <input id="iconInput" maxlength="8" placeholder="직접 입력 (Win+.)" />
+        <button id="iconClear">아이콘 없애기</button>
+      </div>
+    </div>
 
     <main class="workspace">
       <div id="empty" class="empty">
@@ -46,6 +69,10 @@
           </div>
         </div>
         <div id="paper" class="paper">
+          <div class="page-head">
+            <nav id="crumbs" class="crumbs"></nav>
+            <button id="pageIcon" class="page-icon" title="아이콘 바꾸기"></button>
+          </div>
           <div id="editor"></div>
         </div>
         <div class="statusbar" id="status"></div>
