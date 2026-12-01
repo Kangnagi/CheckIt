@@ -11,6 +11,18 @@ npm.cmd start
 
 > PowerShell에서 `npm`이 안 되면 `npm.cmd`로 실행 (스크립트 실행 정책 때문).
 
+## 설치 파일 만들기
+
+```powershell
+npm.cmd run dist
+```
+
+- 결과: `dist\ListUp-Setup-<버전>.exe` (약 116MB, electron-builder + NSIS)
+- 설치 마법사에서 설치 위치를 고를 수 있고, 관리자 권한 없이 현재 사용자에게만 설치됩니다. 바탕화면·시작 메뉴에 바로가기가 생깁니다.
+- 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen이 "PC 보호" 경고를 띄웁니다 → `추가 정보` → `실행`.
+- 지워도(제거) 메모 데이터(`%APPDATA%\listup`)는 남깁니다.
+- 버전을 올리려면 `package.json`의 `version`을 바꾸고 다시 빌드. 아이콘은 `build/icon.png`.
+
 ## 기능
 
 | 기능 | 사용법 |
@@ -46,7 +58,6 @@ src/
 기술: [Electron](https://www.electronjs.org/) + 바닐라 JS (프레임워크 없음).
 
 ## 앞으로 할 것 (아이디어)
-- 설치 파일(.exe) 만들기 — electron-builder
 - 트레이 아이콘, 메인 창 닫아도 스티커는 남기기, Windows 시작 시 자동 실행
 - 체크 항목 끌어서 순서 바꾸기, 이미지 크기 조절
 - 다크 모드, 메모 고정(핀), 휴지통
