@@ -59,7 +59,13 @@ function endTitleEdit() {
   titleEl.setSelectionRange(0, 0);
   titleEl.scrollLeft = 0;
 }
-titleEl.addEventListener('dblclick', () => titleEl.readOnly && startTitleEdit());
+// 더블클릭: 끌기 모드 → 수정 시작, 수정 중 → 수정 완료(입력한 제목은 이미 저장 중)
+titleEl.addEventListener('dblclick', (e) => {
+  if (titleEl.readOnly) return startTitleEdit();
+  e.preventDefault();
+  titleEl.blur(); // blur → endTitleEdit 로 끌기 모드 복귀
+  window.getSelection()?.removeAllRanges(); // 더블클릭으로 잡힌 단어 선택 표시 지우기
+});
 titleEl.addEventListener('blur', endTitleEdit);
 
 titleEl.addEventListener('input', () => {
