@@ -6,7 +6,8 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis"
+    "dist": "electron-builder --win nsis",
+    "stress": "electron tests/stress.js"
   },
   "build": {
     "appId": "com.kangnagi.listup",
