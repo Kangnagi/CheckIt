@@ -188,6 +188,14 @@ body.main {
 .note-item.active .ni-title {
   font-weight: 600;
 }
+/* 체크리스트를 다 끝낸 메모: 제목에 취소선 (목록·편집기·스티커 공통) */
+.note-item.all-done .ni-title,
+.note-editor.all-done .ne-title,
+.st-title.all-done {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  opacity: 0.55;
+}
 .ni-rename {
   flex: 1;
   min-width: 0;

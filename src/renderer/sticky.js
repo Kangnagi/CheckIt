@@ -5,6 +5,8 @@ const noteId = new URLSearchParams(location.search).get('id');
 // 스티커는 제목을 머리 막대에 두므로 편집기 안의 제목 칸은 숨김
 const editor = new NoteEditor($('#editor'), { showTitle: false, reorder: false });
 let note = null;
+// 체크리스트를 다 끝내면 머리 막대 제목에도 취소선
+editor.onProgress = (allDone) => $('#title').classList.toggle('all-done', allDone);
 
 function paint(n) {
   applyColor(document.body, n.color);

@@ -228,6 +228,10 @@ class NoteEditor {
     this.checkEl.classList.toggle('empty', items.length === 0);
     this.countEl.textContent = items.length ? `${done}/${items.length}` : '';
     this.barEl.style.width = items.length ? `${(done / items.length) * 100}%` : '0';
+    // 체크리스트를 다 끝냈으면 제목에 취소선 (체크하는 순간 바로, 저장을 기다리지 않음)
+    const allDone = items.length > 0 && done === items.length;
+    this.root.classList.toggle('all-done', allDone);
+    if (this.onProgress) this.onProgress(allDone);
   }
 
   itemRow(item) {

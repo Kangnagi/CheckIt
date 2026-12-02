@@ -105,7 +105,7 @@ function treeItem(n, depth) {
   if (hit && hit.key === key) return hit;
 
   const li = document.createElement('li');
-  li.className = 'note-item';
+  li.className = 'note-item' + (total && done === total ? ' all-done' : '');
   li.dataset.id = n.id;
   li.draggable = true;
   li.style.setProperty('--depth', depth);
@@ -132,7 +132,8 @@ function treeItem(n, depth) {
 // 즐겨찾기·검색 결과 칸 (몇 개 안 되니 그때그때 만듦)
 function flatItem(n, { preview = false } = {}) {
   const li = document.createElement('li');
-  li.className = 'note-item flat';
+  const total = (n.checklist || []).length;
+  li.className = 'note-item flat' + (total && n.checklist.every((i) => i.done) ? ' all-done' : '');
   li.dataset.id = n.id;
   applyColor(li, n.color);
   const path = pathOf(n).map(displayTitle).join(' › ');
