@@ -606,6 +606,12 @@ body.main {
   touch-action: none;
   flex-shrink: 0;
 }
+/* 스티커는 왼쪽 여백(12px)이 좁아서 손잡이를 줄 안에 넣음 */
+body.sticky .ne-grip {
+  width: 12px;
+  margin-left: -6px;
+  margin-right: -4px;
+}
 .ne-item:hover .ne-grip,
 .ne-item:focus-within .ne-grip {
   color: rgba(0, 0, 0, 0.35);

@@ -42,7 +42,7 @@ function htmlToText(html) {
 const fileExt = (file) => (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
 
 class NoteEditor {
-  // reorder: 체크 항목 왼쪽에 손잡이(⠿)를 달아 끌어서 순서 바꾸기 (메인 창만 — 스티커는 좁아서 뺌)
+  // reorder: 체크 항목 왼쪽에 손잡이(⠿)를 달아 끌어서 순서 바꾸기 (메인 창·스티커 둘 다)
   constructor(root, { showTitle = true, reorder = true } = {}) {
     this.root = root;
     this.note = null;
@@ -122,7 +122,8 @@ class NoteEditor {
       this.note.html = note.html;
       this.bodyEl.innerHTML = note.html || '';
     }
-    if (!this.itemsEl.contains(active)) {
+    // 입력 중이거나 손잡이로 끄는 중이면 체크리스트는 그대로 (다시 그리면 끌던 줄이 새 목록과 섞임)
+    if (!this.itemsEl.contains(active) && !this.itemsEl.classList.contains('reordering')) {
       this.note.checklist = structuredClone(note.checklist);
       this.renderList();
     }
