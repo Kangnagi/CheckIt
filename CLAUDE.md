@@ -25,5 +25,8 @@
 - 스티커 제목 칸 끌기는 `-webkit-app-region: drag`를 쓰지 않고 직접 옮긴다(그걸 쓰면 Windows가 마우스를 가로채 더블클릭으로 제목 수정이 안 됨).
   화면은 `sticky:moveStart/move/moveEnd`만 보내고, 메인이 `screen.getCursorScreenPoint()`로 위치를 계산해 `setBounds`.
   크기는 `stickySize`(사용자가 크기 바꿀 때만 갱신)로 고정 — 지금 크기로 setBounds/setPosition 하면 배율 화면에서 옮길 때마다 1px씩 커짐.
+- 체크 항목 순서 바꾸기(`NoteEditor`의 `reorder` 옵션, 메인 창만): 손잡이 `pointerdown` 뒤 움직임은 window에서 받는다
+  (끄는 줄을 DOM에서 옮기면 손잡이의 pointer capture가 풀려 끌기가 끊김). 자리는 "시작점에서 몇 줄 움직였나"로 정함.
+  놓을 때 화면 순서대로 `syncOrder()` → 저장. Alt+↑↓도 같은 함수.
 - 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins).
 - 데이터 폴더는 `main.js`에서 `%APPDATA%\listup`으로 고정 (productName이 한글이라 기본값이면 `%APPDATA%\리스트업`이 됨).

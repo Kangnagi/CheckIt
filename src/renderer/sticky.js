@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const noteId = new URLSearchParams(location.search).get('id');
 
 // 스티커는 제목을 머리 막대에 두므로 편집기 안의 제목 칸은 숨김
-const editor = new NoteEditor($('#editor'), { showTitle: false });
+const editor = new NoteEditor($('#editor'), { showTitle: false, reorder: false });
 let note = null;
 
 function paint(n) {

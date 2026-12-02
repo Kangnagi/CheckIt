@@ -42,10 +42,13 @@ function htmlToText(html) {
 const fileExt = (file) => (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
 
 class NoteEditor {
-  constructor(root, { showTitle = true } = {}) {
+  // reorder: 체크 항목 왼쪽에 손잡이(⠿)를 달아 끌어서 순서 바꾸기 (메인 창만 — 스티커는 좁아서 뺌)
+  constructor(root, { showTitle = true, reorder = true } = {}) {
     this.root = root;
     this.note = null;
+    this.reorder = reorder;
     root.classList.add('note-editor');
+    root.classList.toggle('can-reorder', reorder);
     root.innerHTML = `
       ${showTitle ? '<input class="ne-title" placeholder="제목" maxlength="200" />' : ''}
       <div class="ne-body" contenteditable="true" spellcheck="false" data-placeholder="메모를 입력하세요. 이미지는 붙여넣기(Ctrl+V)나 끌어다 놓기로 넣을 수 있어요."></div>
@@ -232,6 +235,7 @@ class NoteEditor {
     li.className = 'ne-item' + (item.done ? ' done' : '');
     li.dataset.id = item.id;
     li.innerHTML = `
+      ${this.reorder ? '<span class="ne-grip" title="끌어서 순서 바꾸기 (Alt+↑↓)">⠿</span>' : ''}
       <input type="checkbox" ${item.done ? 'checked' : ''} />
       <input class="ne-item-text" placeholder="할 일" />
       <button class="ne-item-del" type="button" title="항목 삭제">✕</button>`;
@@ -255,6 +259,16 @@ class NoteEditor {
       } else if (e.key === 'Backspace' && text.value === '') {
         e.preventDefault();
         this.removeItem(item.id, true);
+      } else if (this.reorder && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        // Alt+↑↓: 이 항목을 한 칸 위·아래로
+        e.preventDefault();
+        const sib = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+        if (sib) {
+          if (e.key === 'ArrowUp') sib.before(li);
+          else sib.after(li);
+          text.focus();
+          this.syncOrder();
+        }
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         const sib = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
         if (sib) {
@@ -264,7 +278,56 @@ class NoteEditor {
       }
     });
     li.querySelector('.ne-item-del').addEventListener('click', () => this.removeItem(item.id));
+    if (this.reorder) this.bindGrip(li, li.querySelector('.ne-grip'));
     return li;
+  }
+
+  // 손잡이를 잡고 위아래로 끌면 칸이 마우스를 따라 자리를 바꾸고, 놓으면 그 순서로 저장
+  // (HTML 끌어 놓기 대신 포인터 이벤트 — 입력칸이 있는 줄에서도 안정적이고 움직이는 동안 바로 보임)
+  // 움직임은 창 전체(window)에서 받는다 — 끄는 줄을 DOM에서 옮기면 손잡이의 pointer capture가 풀려 끌기가 끊기기 때문
+  bindGrip(li, grip) {
+    let startOrder = '';
+    let start = null; // { y, index, rowH }
+    const move = (e) => {
+      // 끌기 시작한 곳에서 몇 줄만큼 움직였는지(반 줄 넘으면 한 칸)로 자리를 정함
+      // — 줄을 옮길 때마다 다른 줄 위치가 바뀌어도 흔들리지 않음 (체크 항목은 모두 한 줄 높이)
+      const others = [...this.itemsEl.children].filter((x) => x !== li);
+      const target = Math.max(0, Math.min(others.length, start.index + Math.round((e.clientY - start.y) / start.rowH)));
+      const ref = others[target] || null;
+      if (li.nextElementSibling !== ref || (!ref && this.itemsEl.lastElementChild !== li)) this.itemsEl.insertBefore(li, ref);
+    };
+    const end = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      removeEventListener('blur', end);
+      li.classList.remove('dragging');
+      this.itemsEl.classList.remove('reordering');
+      if (this.domOrder() !== startOrder) this.syncOrder();
+    };
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); // 글자 선택 막기
+      startOrder = this.domOrder();
+      start = { y: e.clientY, index: [...this.itemsEl.children].indexOf(li), rowH: li.getBoundingClientRect().height || 30 };
+      li.classList.add('dragging');
+      this.itemsEl.classList.add('reordering');
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', end);
+      addEventListener('pointercancel', end);
+      addEventListener('blur', end); // 끄는 중 다른 창으로 가면 그 자리에서 끝냄
+    });
+  }
+
+  domOrder() {
+    return [...this.itemsEl.children].map((li) => li.dataset.id).join(',');
+  }
+
+  // 화면에 놓인 순서대로 체크리스트를 다시 줄 세우고 저장
+  syncOrder() {
+    const byId = new Map((this.note.checklist || []).map((i) => [i.id, i]));
+    this.note.checklist = [...this.itemsEl.children].map((li) => byId.get(li.dataset.id)).filter(Boolean);
+    this.saveList();
   }
 
   // afterId 뒤에(없으면 맨 끝에) 새 항목
