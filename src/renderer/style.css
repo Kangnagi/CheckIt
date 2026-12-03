@@ -55,6 +55,23 @@ input {
   font: inherit;
   color: inherit;
 }
+/* 선 아이콘(SVG) — 글자색을 따라가는 단색, 버튼 글자와 나란히 */
+svg.ic {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -3px;
+  flex-shrink: 0;
+}
+#imgBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
 [hidden] {
   display: none !important;
 }
