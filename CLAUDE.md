@@ -32,5 +32,12 @@
   (끄는 줄을 DOM에서 옮기면 손잡이의 pointer capture가 풀려 끌기가 끊김). 자리는 "시작점에서 몇 줄 움직였나"로 정함.
   놓을 때 화면 순서대로 `syncOrder()` → 저장. Alt+↑↓도 같은 함수.
   끄는 중(`.ne-items.reordering`)에 다른 창 갱신이 오면 `refresh()`가 체크리스트를 다시 그리지 않는다(끌던 줄이 섞이므로).
-- 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins).
+- 휴지통(0.5.0~): `notes:delete`는 지우지 않고 `db.trash`로 옮긴다(`deletedAt`, 스티커는 닫힘, 하위 메모는 한 단계 위로). 확인 창 대신 화면 아래 `되돌리기` 띠.
+  확인 창은 `trash:purge`(영구 삭제·비우기)에만. 30일 지난 건 시작할 때 `purgeOldTrash`. 이미지 정리(`cleanupImages`)는 휴지통 메모가 쓰는 이미지도 남긴다.
+- 체크 항목 알림: 항목 `remindAt`(ms). 메인이 20초마다 `checkReminders` → Electron `Notification`(누르면 `showMain(noteId)`).
+  울린 기록은 항목이 아니라 `settings.firedReminders[항목 id] = remindAt` — 편집기가 들고 있던 옛 체크리스트로 덮어써도 지워지지 않게. 시각을 바꾸면 다시 울린다.
+  알림이 화면에 뜨려면 `app.setAppUserModelId`가 필요(설치본은 appId, 개발 실행은 electron.exe 경로).
+- 화면 테마: `settings.theme` → `nativeTheme.themeSource`. CSS는 `prefers-color-scheme`로만 나눈다(클래스 토글 없음).
+  메모 색은 `applyColor`가 밝은(`--nl-*`)·어두운(`--nd-*`) 두 벌을 넣고 `.note-colored`가 고름. 메모 안 흐린 색은 `rgba(0,0,0,x)` 대신 `color-mix(in srgb, currentColor x%, transparent)`.
+- 점검 스크립트용 손잡이: 환경변수 `LISTUP_TEST`가 있으면 `global.__listupTest`(tray, buildTrayMenu, stickyWins, checkReminders, db(), notify(f) — 알림을 실제로 띄우지 않고 f로 받기).
 - 데이터 폴더는 `main.js`에서 `%APPDATA%\listup`으로 고정 (productName이 한글이라 기본값이면 `%APPDATA%\리스트업`이 됨).

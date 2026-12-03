@@ -10,9 +10,50 @@
   --note-bg: #fff7b8;
   --note-bar: #f6e27a;
   --note-ink: #4a4320;
+  --hover: rgba(0, 0, 0, 0.06);
+  --hover2: rgba(0, 0, 0, 0.1);
+  --danger-bg: #fde3e3;
+  --ok: #2f8a3e;
+  --late: #d64545;
+  --shadow: rgba(0, 0, 0, 0.14);
+  color-scheme: light dark; /* 기본 입력칸(날짜 고르기 등)·스크롤도 테마를 따름 */
   font-family: 'Pretendard', 'Malgun Gothic', 'Segoe UI', sans-serif;
   font-size: 14px;
   color: var(--ink);
+}
+/* 다크 모드 — 테마는 메인 프로세스가 nativeTheme 으로 정하고(Windows 설정 따라가기/밝게/어둡게) 여기선 결과만 따름 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1f22;
+    --panel: #26272b;
+    --line: #3a3b40;
+    --ink: #e6e4df;
+    --muted: #9a978f;
+    --accent: #6b9bff;
+    --danger: #ff7b7b;
+    --hover: rgba(255, 255, 255, 0.07);
+    --hover2: rgba(255, 255, 255, 0.13);
+    --danger-bg: #4a2626;
+    --ok: #6fcf7f;
+    --late: #ff7b7b;
+    --shadow: rgba(0, 0, 0, 0.5);
+    --note-bg: #37321f;
+    --note-bar: #4a4227;
+    --note-ink: #f2e7b6;
+  }
+}
+/* 메모 색: applyColor 가 밝은(--nl-*)·어두운(--nd-*) 두 벌을 넣어 두고 테마에 맞는 쪽을 씀 */
+.note-colored {
+  --note-bg: var(--nl-bg);
+  --note-bar: var(--nl-bar);
+  --note-ink: var(--nl-ink);
+}
+@media (prefers-color-scheme: dark) {
+  .note-colored {
+    --note-bg: var(--nd-bg);
+    --note-bar: var(--nd-bar);
+    --note-ink: var(--nd-ink);
+  }
 }
 * {
   box-sizing: border-box;
@@ -35,7 +76,7 @@ button {
   cursor: pointer;
 }
 button:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--hover);
 }
 button.primary {
   background: var(--accent);
@@ -45,11 +86,11 @@ button.primary:hover {
   filter: brightness(1.08);
 }
 button.danger:hover {
-  background: #fde3e3;
+  background: var(--danger-bg);
   color: var(--danger);
 }
 button.on {
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--hover2);
 }
 input {
   font: inherit;
@@ -67,7 +108,9 @@ svg.ic {
   vertical-align: -3px;
   flex-shrink: 0;
 }
-#imgBtn {
+#imgBtn,
+#checkBtn,
+.side-foot-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -226,7 +269,18 @@ body.main {
   color: var(--muted);
 }
 .ni-count.all-done {
-  color: #2f8a3e;
+  color: var(--ok);
+}
+.ni-remind {
+  display: flex;
+  color: var(--muted);
+}
+.ni-remind .ic {
+  width: 14px;
+  height: 14px;
+}
+.ni-remind.late {
+  color: var(--late);
 }
 .ni-badge {
   font-size: 11px;
@@ -239,6 +293,7 @@ body.main {
   display: flex;
 }
 .note-item:hover .ni-count,
+.note-item:hover .ni-remind,
 .note-item:hover .ni-badge {
   display: none;
 }
@@ -250,7 +305,7 @@ body.main {
 }
 .ni-actions button:hover {
   color: var(--ink);
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--hover2);
 }
 /* 즐겨찾기·검색 결과 칸 */
 .note-item.flat {
@@ -327,7 +382,7 @@ body.main {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 8px 24px var(--shadow);
   padding: 5px;
 }
 .ctx-menu {
@@ -345,8 +400,11 @@ body.main {
   width: 18px;
   text-align: center;
 }
+.ctx-menu .cm-icon .ic {
+  vertical-align: -4px;
+}
 .ctx-menu button.danger:hover {
-  background: #fde3e3;
+  background: var(--danger-bg);
   color: var(--danger);
 }
 .ctx-menu hr {
@@ -502,7 +560,7 @@ body.main {
   margin-bottom: 12px;
 }
 .ne-title::placeholder {
-  color: rgba(0, 0, 0, 0.25);
+  color: color-mix(in srgb, currentColor 35%, transparent);
 }
 .ne-body {
   min-height: 120px;
@@ -514,7 +572,7 @@ body.main {
 }
 .ne-body:empty::before {
   content: attr(data-placeholder);
-  color: rgba(0, 0, 0, 0.3);
+  color: color-mix(in srgb, currentColor 40%, transparent);
 }
 .ne-body img {
   max-width: 100%;
@@ -536,7 +594,7 @@ body.main {
 
 .ne-check {
   margin-top: 22px;
-  border-top: 1px dashed rgba(0, 0, 0, 0.18);
+  border-top: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
   padding-top: 12px;
 }
 .ne-check.empty .ne-check-head {
@@ -558,7 +616,7 @@ body.main {
 .ne-progress {
   flex: 1;
   height: 5px;
-  background: rgba(0, 0, 0, 0.1);
+  background: color-mix(in srgb, currentColor 14%, transparent);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -588,6 +646,7 @@ body.main {
 }
 .ne-item-text {
   flex: 1;
+  min-width: 0; /* 알림 시각이 붙어도 줄이 넘치지 않게 글자 칸이 줄어듦 */
   border: 0;
   outline: none;
   background: transparent;
@@ -596,7 +655,10 @@ body.main {
   border-bottom: 1px solid transparent;
 }
 .ne-item-text:focus {
-  border-bottom-color: rgba(0, 0, 0, 0.2);
+  border-bottom-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+.ne-item-text::placeholder {
+  color: color-mix(in srgb, currentColor 40%, transparent);
 }
 .ne-item.done .ne-item-text {
   text-decoration: line-through;
@@ -617,7 +679,7 @@ body.main {
   margin-right: -2px;
   text-align: center;
   font-size: 15px;
-  color: rgba(0, 0, 0, 0.16);
+  color: color-mix(in srgb, currentColor 22%, transparent);
   cursor: grab;
   user-select: none;
   touch-action: none;
@@ -631,17 +693,17 @@ body.sticky .ne-grip {
 }
 .ne-item:hover .ne-grip,
 .ne-item:focus-within .ne-grip {
-  color: rgba(0, 0, 0, 0.35);
+  color: color-mix(in srgb, currentColor 45%, transparent);
 }
 .ne-grip:hover {
-  color: rgba(0, 0, 0, 0.55);
+  color: color-mix(in srgb, currentColor 70%, transparent);
 }
 .ne-items.reordering,
 .ne-items.reordering * {
   cursor: grabbing !important;
 }
 .ne-item.dragging {
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--note-bar);
   border-radius: 6px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
   position: relative;
@@ -649,7 +711,7 @@ body.sticky .ne-grip {
 }
 .ne-item.dragging .ne-grip {
   opacity: 1;
-  color: rgba(0, 0, 0, 0.6);
+  color: color-mix(in srgb, currentColor 80%, transparent);
 }
 .ne-add {
   margin-top: 4px;
@@ -723,18 +785,18 @@ body.sticky {
 .st-title.editing {
   cursor: text;
   user-select: text;
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.55); /* 글자 위치는 그대로, 입력 중인 티만 */
+  background: color-mix(in srgb, var(--note-bg) 45%, var(--panel));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--note-bg) 45%, var(--panel)); /* 글자 위치는 그대로, 입력 중인 티만 */
 }
 .st-title::placeholder {
-  color: rgba(0, 0, 0, 0.3);
+  color: color-mix(in srgb, currentColor 40%, transparent);
 }
 .st-palette {
   display: flex;
   gap: 4px;
   padding: 6px 10px;
   background: var(--note-bar);
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
 }
 .st-scroll {
   flex: 1;
@@ -760,7 +822,7 @@ body.sticky .ne-item-text {
   align-items: center;
   gap: 2px;
   padding: 2px 6px;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
 }
 .st-foot button {
   padding: 2px 6px;
@@ -775,6 +837,248 @@ body.sticky .ne-item-text {
   width: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, currentColor 22%, transparent);
   border-radius: 4px;
+}
+
+/* ───────── 사이드바 아래: 휴지통 · 화면 테마 ───────── */
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+.side-foot-btn {
+  color: var(--muted);
+  font-size: 13px;
+}
+.side-foot-btn:hover {
+  color: var(--ink);
+}
+#trashBtn {
+  flex: 1;
+}
+.side-count {
+  margin-left: auto;
+  font-size: 11px;
+  min-width: 18px;
+  text-align: right;
+}
+
+/* ───────── 휴지통 창 ───────── */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 8vh;
+}
+.panel {
+  width: min(560px, 92vw);
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px var(--shadow);
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.panel-sub {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+.panel-head button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+}
+.trash-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.trash-item:hover {
+  background: var(--hover);
+}
+.ti-main {
+  flex: 1;
+  min-width: 0;
+}
+.ti-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ti-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.trash-item button {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ti-restore {
+  color: var(--accent);
+}
+.trash-none {
+  margin: 0;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* ───────── 아래쪽 알림 띠 ───────── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 80vw;
+  padding: 9px 10px 9px 16px;
+  border-radius: 10px;
+  background: #2b2a27;
+  color: #f2f0eb;
+  box-shadow: 0 6px 24px var(--shadow);
+}
+@media (prefers-color-scheme: dark) {
+  .toast {
+    background: #e9e7e2;
+    color: #2b2a27;
+  }
+}
+#toastText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#toastAction {
+  color: #7fb0ff;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (prefers-color-scheme: dark) {
+  #toastAction {
+    color: #2f63c8;
+  }
+}
+
+/* ───────── 체크 항목 알림 ───────── */
+.ne-remind {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  flex-shrink: 0;
+}
+.ne-remind .ic {
+  width: 15px;
+  height: 15px;
+}
+.ne-item:hover .ne-remind {
+  opacity: 0.6;
+}
+.ne-remind.set {
+  opacity: 0.85;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: 10px;
+}
+.ne-remind.late {
+  color: var(--late);
+  opacity: 1;
+}
+.ne-item.done .ne-remind.set {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.ne-item .ne-remind:hover {
+  opacity: 1;
+}
+/* 스티커는 폭이 좁아 종 그림만 — 시각은 마우스를 올리면 나오는 설명(title)에 */
+body.sticky .ne-remind {
+  padding: 2px 4px;
+}
+body.sticky .ne-remind-label {
+  display: none;
+}
+.remind-pop {
+  position: fixed;
+  z-index: 80;
+  width: 232px;
+  padding: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px var(--shadow);
+  font-size: 13px;
+}
+.rp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.rp-quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.rp-quick button {
+  border: 1px solid var(--line);
+  padding: 5px 4px;
+  font-size: 12.5px;
+}
+.rp-input {
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  outline: none;
+}
+.rp-input:focus {
+  border-color: var(--accent);
+}
+.rp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rp-clear {
+  color: var(--muted);
+  font-size: 12.5px;
 }

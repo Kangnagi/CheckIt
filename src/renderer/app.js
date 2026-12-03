@@ -85,6 +85,13 @@ function textOf(n) {
 }
 const displayTitle = (n) => n.title || textOf(n).text.split('\n')[0] || '제목 없음';
 
+// 아직 체크 안 한 항목 중 가장 이른 알림 (지난 게 있으면 그게 먼저)
+function nextRemind(n) {
+  let at = 0;
+  for (const i of n.checklist || []) if (i.remindAt && !i.done && (!at || i.remindAt < at)) at = i.remindAt;
+  return { at, late: !!at && at <= Date.now() };
+}
+
 function iconHtml(n) {
   // 아이콘이 없으면 메모 색 점
   return n.icon ? `<span class="ni-icon"></span>` : `<span class="ni-dot"></span>`;
@@ -100,7 +107,8 @@ function treeItem(n, depth) {
   const sticky = !!(n.sticky && n.sticky.open);
   const total = (n.checklist || []).length;
   const done = total ? n.checklist.filter((i) => i.done).length : 0;
-  const key = `${n.updatedAt}|${n.title}|${n.icon}|${n.color}|${sticky}|${depth}|${kids}|${open}|${done}/${total}`;
+  const remind = nextRemind(n);
+  const key = `${n.updatedAt}|${n.title}|${n.icon}|${n.color}|${sticky}|${depth}|${kids}|${open}|${done}/${total}|${remind.at}|${remind.late}`;
   const hit = itemCache.get(n.id);
   if (hit && hit.key === key) return hit;
 
@@ -116,6 +124,7 @@ function treeItem(n, depth) {
     ${iconHtml(n)}
     <span class="ni-title"></span>
     ${total ? `<span class="ni-count${done === total ? ' all-done' : ''}">${done}/${total}</span>` : ''}
+    ${remind.at ? `<span class="ni-remind${remind.late ? ' late' : ''}" title="${remind.late ? '지난 알림' : '다음 알림'} ${fmtRemind(remind.at)}">${ICON_BELL}</span>` : ''}
     ${sticky ? '<span class="ni-badge" title="스티커로 떠 있음">📌</span>' : ''}
     <span class="ni-actions">
       <button data-act="menu" tabindex="-1" title="더보기 (우클릭)">⋯</button>
@@ -448,7 +457,7 @@ function openMenu(id, x, y) {
     nested && ['⤴', '밖으로 꺼내기', () => outdent(id)],
     ['📌', sticky ? '스티커 닫기' : '스티커로 띄우기', () => (sticky ? window.listup.closeSticky(id) : window.listup.openSticky(id))],
     '-',
-    ['🗑', '삭제', () => deleteNote(id), 'danger'],
+    ['🗑', '휴지통으로', () => deleteNote(id), 'danger'],
   ].filter(Boolean);
   menu.replaceChildren(
     ...items.map((it) => {
@@ -576,10 +585,130 @@ function outdent(id) {
   organize(id, { parentId: p.parentId || null, order: next ? (p.order + next.order) / 2 : p.order + 1 });
 }
 
+// 지우기 = 휴지통으로 (확인 창 없이 바로, 아래 띠에서 되돌리기)
 async function deleteNote(id) {
   editor.flush();
-  await window.listup.remove(id); // 확인 창은 메인 프로세스가 띄움
+  const n = getNote(id);
+  if (!(await window.listup.remove(id))) return;
+  showToast(`"${n ? displayTitle(n) : '메모'}"을(를) 휴지통으로 옮겼어요`, '되돌리기', () => restoreNote(id));
 }
+
+async function restoreNote(id) {
+  const n = await window.listup.trashRestore(id); // 목록에는 note:created 로 들어옴
+  if (!n) return;
+  upsert(n);
+  select(n.id);
+}
+
+// ───── 아래쪽 알림 띠 ─────
+let toastTimer = null;
+let toastFn = null;
+function showToast(text, actionLabel, fn) {
+  $('#toastText').textContent = text;
+  $('#toastAction').textContent = actionLabel || '';
+  $('#toastAction').hidden = !actionLabel;
+  toastFn = fn || null;
+  $('#toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6000);
+}
+function hideToast() {
+  $('#toast').hidden = true;
+  toastFn = null;
+}
+$('#toastAction').addEventListener('click', () => {
+  const fn = toastFn;
+  hideToast();
+  if (fn) fn();
+});
+
+// ───── 휴지통 창 ─────
+const DAY = 24 * 60 * 60 * 1000;
+const TRASH_DAYS = 30;
+async function openTrash() {
+  closePopups();
+  $('#trashPanel').hidden = false;
+  await renderTrash();
+}
+function closeTrash() {
+  $('#trashPanel').hidden = true;
+}
+async function renderTrash() {
+  if ($('#trashPanel').hidden) return;
+  const items = await window.listup.trashList();
+  $('#trashNone').hidden = items.length > 0;
+  $('#trashEmptyBtn').disabled = !items.length;
+  $('#trashList').replaceChildren(
+    ...items.map((n) => {
+      const li = document.createElement('li');
+      li.className = 'trash-item';
+      applyColor(li, n.color);
+      const ago = Math.floor((Date.now() - n.deletedAt) / DAY);
+      const left = Math.max(1, TRASH_DAYS - ago);
+      li.innerHTML = `
+        <span class="ni-dot"></span>
+        <div class="ti-main"><div class="ti-title"></div><div class="ti-meta"></div></div>
+        <button class="ti-restore">되살리기</button>
+        <button class="ti-purge danger" title="영구 삭제">영구 삭제</button>`;
+      const lines = htmlToText(n.html).split('\n').filter(Boolean);
+      li.querySelector('.ti-title').textContent = `${n.icon ? n.icon + ' ' : ''}${n.title || lines[0] || '제목 없음'}`;
+      li.querySelector('.ti-meta').textContent = `${ago ? `${ago}일 전` : '오늘'} 지움 · ${left}일 뒤 영구 삭제`;
+      li.querySelector('.ti-restore').addEventListener('click', async () => {
+        await restoreNote(n.id);
+        renderTrash();
+      });
+      li.querySelector('.ti-purge').addEventListener('click', () => window.listup.trashPurge(n.id));
+      return li;
+    })
+  );
+}
+function paintTrashCount(count) {
+  $('#trashCount').textContent = count ? String(count) : '';
+}
+$('#trashBtn').addEventListener('click', openTrash);
+$('#trashCloseBtn').addEventListener('click', closeTrash);
+$('#trashPanel').addEventListener('mousedown', (e) => e.target === e.currentTarget && closeTrash());
+$('#trashEmptyBtn').addEventListener('click', () => window.listup.trashPurge('all'));
+window.listup.onTrashChanged((count) => {
+  paintTrashCount(count);
+  renderTrash();
+});
+
+// ───── 화면 테마 (Windows 설정 따라가기 / 밝게 / 어둡게) ─────
+const THEME_ICONS = {
+  system:
+    '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg>',
+  light:
+    '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" /></svg>',
+  dark: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>',
+};
+const THEME_NAMES = { system: 'Windows 설정 따라가기', light: '밝게', dark: '어둡게' };
+let theme = 'system';
+function paintTheme(t) {
+  theme = t;
+  $('#themeBtn').innerHTML = THEME_ICONS[t];
+  $('#themeBtn').title = `화면 테마: ${THEME_NAMES[t]}`;
+}
+$('#themeBtn').addEventListener('click', (e) => {
+  closePopups();
+  menu.replaceChildren(
+    ...Object.keys(THEME_NAMES).map((t) => {
+      const b = document.createElement('button');
+      b.className = t === theme ? 'on' : '';
+      b.innerHTML = `<span class="cm-icon">${THEME_ICONS[t]}</span><span></span>`;
+      b.lastElementChild.textContent = THEME_NAMES[t];
+      b.addEventListener('click', () => {
+        closePopups();
+        paintTheme(t);
+        window.listup.setTheme(t);
+      });
+      return b;
+    })
+  );
+  const r = e.currentTarget.getBoundingClientRect();
+  showPopup(menu, r.left, r.top - 4 - 3 * 34); // 버튼 위쪽으로
+});
+window.listup.onThemeChanged(paintTheme); // 트레이 메뉴에서 바꿨을 때
 
 // ───── 선택/편집 ─────
 function select(id) {
@@ -707,10 +836,25 @@ window.listup.onDeleted((id) => {
 });
 window.listup.onSelect((id) => select(id));
 
+// 알림이 울리면 그 메모 칸의 종을 "지남"으로, 열려 있으면 편집기 항목도
+window.listup.onReminderFired((id) => {
+  const n = getNote(id);
+  if (n) patchItem(n);
+  if (id === currentId) editor.repaintReminders();
+});
+// 1분마다 편집기의 알림 시각 글자(오늘·내일, 지남)를 맞춤
+setInterval(() => editor.repaintReminders(), 60 * 1000);
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#trashPanel').hidden) closeTrash();
+});
+
 addEventListener('beforeunload', () => editor.flush());
 
 // ───── 시작 ─────
 (async () => {
+  paintTheme(await window.listup.getTheme());
+  paintTrashCount((await window.listup.trashList()).length);
   notes = await window.listup.list();
   renderList();
   const first = kidsOf(null)[0];

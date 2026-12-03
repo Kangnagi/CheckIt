@@ -1,14 +1,40 @@
 // 메모 편집기 — 메인 창과 스티커 창이 함께 쓰는 부분
 // 본문(서식 있는 글 + 이미지) + 체크리스트를 그리고, 바뀌면 메인 프로세스에 저장 요청
 
+// bg·bar·dark(글자색)는 밝은 화면용, n*는 어두운 화면(다크 모드)용
 const COLORS = {
-  yellow: { name: '노랑', bg: '#fff7b8', bar: '#f6e27a', dark: '#4a4320' },
-  green: { name: '초록', bg: '#dcf5d6', bar: '#b4e3a8', dark: '#28452a' },
-  pink: { name: '분홍', bg: '#ffdbe6', bar: '#f9b5ca', dark: '#4d2734' },
-  blue: { name: '파랑', bg: '#d8ecff', bar: '#a9d1f7', dark: '#223e57' },
-  purple: { name: '보라', bg: '#e8ddff', bar: '#cbb6f6', dark: '#3a2d57' },
-  gray: { name: '회색', bg: '#ececec', bar: '#d2d2d2', dark: '#3a3a3a' },
+  yellow: { name: '노랑', bg: '#fff7b8', bar: '#f6e27a', dark: '#4a4320', nbg: '#37321f', nbar: '#4a4227', nink: '#f2e7b6' },
+  green: { name: '초록', bg: '#dcf5d6', bar: '#b4e3a8', dark: '#28452a', nbg: '#213326', nbar: '#2c4532', nink: '#cdeccf' },
+  pink: { name: '분홍', bg: '#ffdbe6', bar: '#f9b5ca', dark: '#4d2734', nbg: '#3a262d', nbar: '#4e313b', nink: '#f6d3de' },
+  blue: { name: '파랑', bg: '#d8ecff', bar: '#a9d1f7', dark: '#223e57', nbg: '#212e3c', nbar: '#2b3c50', nink: '#cfe3f7' },
+  purple: { name: '보라', bg: '#e8ddff', bar: '#cbb6f6', dark: '#3a2d57', nbg: '#2d283f', nbar: '#3b3453', nink: '#e0d6fb' },
+  gray: { name: '회색', bg: '#ececec', bar: '#d2d2d2', dark: '#3a3a3a', nbg: '#2c2c2e', nbar: '#3a3a3d', nink: '#e2e2e2' },
 };
+
+// 선 아이콘(SVG) — 이미지·체크 버튼과 같은 모양 규칙 (style.css 의 svg.ic)
+const ICON_BELL =
+  '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.8h-15z" /><path d="M10 21a2.2 2.2 0 0 0 4 0" /></svg>';
+
+// 알림 시각을 짧게: "오후 3:00" / "내일 오전 9:00" / "12월 5일 (금) 오후 3:00"
+function fmtRemind(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86400000);
+  const time = d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+  if (diff === 0) return time;
+  if (diff === 1) return `내일 ${time}`;
+  if (diff === -1) return `어제 ${time}`;
+  return `${d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })} ${time}`;
+}
+
+// <input type="datetime-local"> 값(현지 시각 "YYYY-MM-DDTHH:MM") ↔ ms
+const toLocalInput = (ts) => {
+  const d = new Date(ts);
+  const p = (v) => String(v).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const fromLocalInput = (v) => (v ? new Date(v).getTime() : NaN);
 
 function debounce(fn, ms) {
   let t = null;
@@ -243,13 +269,17 @@ class NoteEditor {
       ${this.reorder ? '<span class="ne-grip" title="끌어서 순서 바꾸기 (Alt+↑↓)">⠿</span>' : ''}
       <input type="checkbox" ${item.done ? 'checked' : ''} />
       <input class="ne-item-text" placeholder="할 일" />
+      <button class="ne-remind" type="button">${ICON_BELL}<span class="ne-remind-label"></span></button>
       <button class="ne-item-del" type="button" title="항목 삭제">✕</button>`;
     const [box, text] = li.querySelectorAll('input');
     text.value = item.text;
+    this.paintRemind(li, item);
+    li.querySelector('.ne-remind').addEventListener('click', (e) => this.openRemind(item, li, e.currentTarget));
 
     box.addEventListener('change', () => {
       item.done = box.checked;
       li.classList.toggle('done', item.done);
+      this.paintRemind(li, item);
       this.updateProgress();
       this.saveList(); // 빠르게 여러 개 체크해도 저장은 한 번에 (메모 전환·창 닫기 때는 flush로 바로 저장됨)
     });
@@ -328,6 +358,118 @@ class NoteEditor {
     return [...this.itemsEl.children].map((li) => li.dataset.id).join(',');
   }
 
+  // ───── 체크 항목 알림 ─────
+  // 알림이 있으면 종 + 시각을 항상 보여 주고, 없으면 마우스를 올렸을 때만 종을 보여 줌
+  paintRemind(li, item) {
+    const btn = li.querySelector('.ne-remind');
+    const at = item.remindAt;
+    const late = !!at && !item.done && at <= Date.now();
+    btn.classList.toggle('set', !!at);
+    btn.classList.toggle('late', late);
+    li.querySelector('.ne-remind-label').textContent = at ? fmtRemind(at) : '';
+    btn.title = at
+      ? `알림: ${new Date(at).toLocaleString('ko-KR')}${late ? ' (지남)' : ''} — 눌러서 바꾸기`
+      : '알림 시간 정하기';
+  }
+
+  // 시간이 흘러 "지남"이 되거나 날짜 이름(오늘·내일)이 바뀐 걸 다시 칠함 (다시 그리지는 않음)
+  repaintReminders() {
+    if (!this.note) return;
+    const byId = new Map((this.note.checklist || []).map((i) => [i.id, i]));
+    for (const li of this.itemsEl.children) {
+      const item = byId.get(li.dataset.id);
+      if (item) this.paintRemind(li, item);
+    }
+  }
+
+  setRemind(item, li, at) {
+    if (Number.isFinite(at)) item.remindAt = at;
+    else delete item.remindAt;
+    this.paintRemind(li, item);
+    this.saveList();
+    this.saveList.flush(); // 알림 시각은 기다리지 않고 바로 저장 (창을 바로 닫아도 남게)
+  }
+
+  // 알림 시간 고르기 창: 빠른 선택 + 직접 날짜·시각 입력
+  openRemind(item, li, anchor) {
+    const pop = (this.remindPop ||= this.buildRemindPop());
+    pop.target = { item, li };
+    const now = new Date();
+    const at = (h, m = 0, addDay = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + addDay, h, m).getTime();
+    const quick = [
+      ['30분 뒤', Date.now() + 30 * 60000],
+      ['1시간 뒤', Date.now() + 60 * 60000],
+      now.getHours() < 17 && ['오늘 저녁 6시', at(18)],
+      ['내일 아침 9시', at(9, 0, 1)],
+    ].filter(Boolean);
+    pop.quickEl.replaceChildren(
+      ...quick.map(([label, ts]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.addEventListener('click', () => this.closeRemind(ts));
+        return b;
+      })
+    );
+    pop.inputEl.value = toLocalInput(item.remindAt || Math.ceil((Date.now() + 60 * 60000) / 300000) * 300000);
+    pop.clearEl.hidden = !item.remindAt;
+    pop.el.hidden = false;
+    // 버튼 아래(자리가 없으면 위)에, 창 밖으로 나가지 않게
+    const r = anchor.getBoundingClientRect();
+    const pr = pop.el.getBoundingClientRect();
+    const x = Math.max(4, Math.min(r.right - pr.width, innerWidth - pr.width - 4));
+    const y = r.bottom + 4 + pr.height > innerHeight ? Math.max(4, r.top - pr.height - 4) : r.bottom + 4;
+    pop.el.style.left = `${x}px`;
+    pop.el.style.top = `${y}px`;
+  }
+
+  // at: 정할 시각(ms), null: 알림 끄기, undefined: 그냥 닫기
+  closeRemind(at) {
+    const pop = this.remindPop;
+    if (!pop || pop.el.hidden) return;
+    pop.el.hidden = true;
+    const t = pop.target;
+    pop.target = null;
+    if (!t || at === undefined) return;
+    if (this.note && this.note.checklist.includes(t.item)) this.setRemind(t.item, t.li, at === null ? NaN : at);
+  }
+
+  buildRemindPop() {
+    const el = document.createElement('div');
+    el.className = 'remind-pop';
+    el.hidden = true;
+    el.innerHTML = `
+      <div class="rp-head">${ICON_BELL}<span>알림 시간</span></div>
+      <div class="rp-quick"></div>
+      <input class="rp-input" type="datetime-local" />
+      <div class="rp-row">
+        <button type="button" class="rp-clear">알림 끄기</button>
+        <button type="button" class="rp-ok primary">정하기</button>
+      </div>`;
+    document.body.append(el);
+    const pop = {
+      el,
+      target: null,
+      quickEl: el.querySelector('.rp-quick'),
+      inputEl: el.querySelector('.rp-input'),
+      clearEl: el.querySelector('.rp-clear'),
+    };
+    const ok = () => {
+      const ts = fromLocalInput(pop.inputEl.value);
+      if (Number.isFinite(ts)) this.closeRemind(ts);
+    };
+    el.querySelector('.rp-ok').addEventListener('click', ok);
+    pop.clearEl.addEventListener('click', () => this.closeRemind(null));
+    pop.inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') ok();
+    });
+    // 바깥을 누르거나 Esc·창 전환이면 그냥 닫기
+    addEventListener('mousedown', (e) => !el.contains(e.target) && !e.target.closest('.ne-remind') && this.closeRemind());
+    addEventListener('keydown', (e) => e.key === 'Escape' && this.closeRemind());
+    addEventListener('blur', () => this.closeRemind());
+    return pop;
+  }
+
   // 화면에 놓인 순서대로 체크리스트를 다시 줄 세우고 저장
   syncOrder() {
     const byId = new Map((this.note.checklist || []).map((i) => [i.id, i]));
@@ -381,10 +523,15 @@ function showLightbox(src) {
   document.body.append(box);
 }
 
-// 메모 색을 화면 변수에 반영
+// 메모 색을 화면 변수에 반영 — 밝은·어두운 두 벌을 다 넣어 두고 어느 쪽을 쓸지는 CSS(.note-colored)가
+// 화면 테마에 따라 고름 → 테마를 바꿔도 목록 칸을 다시 만들 필요가 없음
 function applyColor(el, color) {
   const c = COLORS[color] || COLORS.yellow;
-  el.style.setProperty('--note-bg', c.bg);
-  el.style.setProperty('--note-bar', c.bar);
-  el.style.setProperty('--note-ink', c.dark);
+  el.classList.add('note-colored');
+  el.style.setProperty('--nl-bg', c.bg);
+  el.style.setProperty('--nl-bar', c.bar);
+  el.style.setProperty('--nl-ink', c.dark);
+  el.style.setProperty('--nd-bg', c.nbg);
+  el.style.setProperty('--nd-bar', c.nbar);
+  el.style.setProperty('--nd-ink', c.nink);
 }

@@ -1,6 +1,20 @@
 // 체크잇 — 메인 프로세스
 // 역할: 창 관리(메인 창 + 스티커 창들), 데이터 저장(JSON 파일), 이미지 파일 저장, 창 사이 동기화
-const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, Tray, nativeImage, screen } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  protocol,
+  net,
+  shell,
+  Menu,
+  Tray,
+  nativeImage,
+  screen,
+  nativeTheme,
+  Notification,
+} = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -59,6 +73,27 @@ if (db.notes.some((n) => typeof n.order !== 'number')) {
     n.favorite ||= 0;
   }
 }
+
+// 휴지통(0.5.0~): 지운 메모는 db.trash 에 deletedAt(지운 시각)을 붙여 30일 동안 보관 → 지나면 저절로 영구 삭제
+const TRASH_DAYS = 30;
+if (!Array.isArray(db.trash)) db.trash = [];
+function purgeOldTrash() {
+  const limit = Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
+  const before = db.trash.length;
+  db.trash = db.trash.filter((n) => n.deletedAt > limit);
+  return before !== db.trash.length;
+}
+purgeOldTrash();
+
+// 화면 테마(0.5.0~): 'system'(Windows 설정 따라감) | 'light' | 'dark'
+// nativeTheme.themeSource 를 바꾸면 모든 창의 CSS prefers-color-scheme 과 기본 대화상자 색이 함께 바뀜
+const THEMES = ['system', 'light', 'dark'];
+if (!THEMES.includes(db.settings.theme)) db.settings.theme = 'system';
+nativeTheme.themeSource = db.settings.theme;
+
+// 알림을 이미 띄운 체크 항목: 항목 id → 띄운 시각(remindAt). 시간을 바꾸면 값이 달라져 다시 알림
+// (항목 쪽에 "띄웠음"을 적으면 편집기가 가진 옛 체크리스트로 저장할 때 지워져 또 울리므로 메인만 쓰는 곳에 둠)
+db.settings.firedReminders ||= {};
 
 let saveTimer = null;
 function scheduleSave() {
@@ -140,7 +175,7 @@ function createMainWindow({ show = true } = {}) {
     title: '체크잇',
     icon: ICON_PATH,
     show: false,
-    backgroundColor: '#f7f6f3',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1f22' : '#f7f6f3',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false }, // 맞춤법 검사기는 창마다 메모리를 먹고 본문에서도 꺼 둠
   });
   mainWin.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -207,6 +242,19 @@ function buildTrayMenu() {
     },
     { type: 'separator' },
     {
+      label: '화면 테마',
+      submenu: [
+        ['system', 'Windows 설정 따라가기'],
+        ['light', '밝게'],
+        ['dark', '어둡게'],
+      ].map(([value, label]) => ({
+        label,
+        type: 'radio',
+        checked: db.settings.theme === value,
+        click: () => setTheme(value),
+      })),
+    },
+    {
       label: canAutoStart ? 'Windows 시작 시 자동 실행' : 'Windows 시작 시 자동 실행 (설치본에서만)',
       type: 'checkbox',
       enabled: canAutoStart,
@@ -225,7 +273,9 @@ function createTray() {
   // 메뉴는 열 때마다 새로 만들어 스티커 개수·자동 실행 상태를 최신으로
   tray.on('right-click', () => tray.popUpContextMenu(buildTrayMenu()));
   // 자동 점검 스크립트에서만 쓰는 손잡이
-  if (process.env.LISTUP_TEST) global.__listupTest = { tray, buildTrayMenu, stickyWins };
+  if (process.env.LISTUP_TEST) {
+    global.__listupTest = { tray, buildTrayMenu, stickyWins, checkReminders, db: () => db, notify: (f) => (notifyHook = f) };
+  }
 }
 
 function openSticky(noteId) {
@@ -250,7 +300,7 @@ function openSticky(noteId) {
     alwaysOnTop: note.sticky.onTop === true,
     skipTaskbar: true,
     title: note.title || '스티커메모',
-    backgroundColor: '#fff7b8',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#3a3522' : '#fff7b8',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false }, // 맞춤법 검사기는 창마다 메모리를 먹고 본문에서도 꺼 둠
   });
   win.loadFile(path.join(__dirname, 'renderer', 'sticky.html'), { query: { id: noteId } });
@@ -288,6 +338,79 @@ function openSticky(noteId) {
 function closeSticky(noteId) {
   const win = stickyWins.get(noteId);
   if (win && !win.isDestroyed()) win.close();
+}
+
+// ───────── 체크 항목 알림 ─────────
+// 체크 항목에 remindAt(알림 시각, ms)이 있고 아직 체크 안 했으면 그 시각에 Windows 알림.
+// 20초마다 훑어봄 — 절전에서 깨어나도 놓친 알림을 바로 띄우고, 앱이 꺼져 있던 동안 지난 알림은 켤 때 띄움
+const REMIND_CHECK_MS = 20 * 1000;
+const MAX_SINGLE_ALERTS = 3; // 한 번에 이보다 많이 밀려 있으면 하나로 묶어서 알림
+const liveNotifications = new Set(); // 알림 객체가 사라지면(가비지 수집) 클릭이 안 먹으므로 붙잡아 둠
+let notifyHook = null; // 점검 스크립트가 알림을 실제로 띄우지 않고 가로챌 때
+
+function notify({ title, body, noteId }) {
+  if (notifyHook) return notifyHook({ title, body, noteId });
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: ICON_PATH, silent: false });
+  liveNotifications.add(n);
+  const drop = () => liveNotifications.delete(n);
+  n.on('click', () => {
+    drop();
+    showMain(noteId);
+  });
+  n.on('close', drop);
+  n.show();
+}
+
+function checkReminders(now = Date.now()) {
+  const fired = db.settings.firedReminders;
+  const due = [];
+  const alive = new Set();
+  for (const note of db.notes) {
+    for (const item of note.checklist || []) {
+      if (!item.remindAt) continue;
+      alive.add(item.id);
+      if (item.done || item.remindAt > now || fired[item.id] === item.remindAt) continue;
+      due.push({ note, item });
+    }
+  }
+  // 지워진 항목·시간을 지운 항목의 기록은 정리
+  let changed = false;
+  for (const id of Object.keys(fired)) {
+    if (!alive.has(id)) {
+      delete fired[id];
+      changed = true;
+    }
+  }
+  if (due.length) {
+    due.sort((a, b) => a.item.remindAt - b.item.remindAt);
+    if (due.length <= MAX_SINGLE_ALERTS) {
+      for (const { note, item } of due) {
+        notify({ title: `⏰ ${item.text || '할 일'}`, body: note.title ? `${note.title} 메모` : '체크잇 알림', noteId: note.id });
+      }
+    } else {
+      notify({
+        title: `⏰ 알림 ${due.length}개`,
+        body: due.slice(0, 4).map(({ item }) => `· ${item.text || '할 일'}`).join('\n') + (due.length > 4 ? '\n…' : ''),
+        noteId: due[0].note.id,
+      });
+    }
+    for (const { item } of due) fired[item.id] = item.remindAt;
+    changed = true;
+    // 목록의 ⏰ 표시(지난 알림은 빨갛게)를 다시 그리도록
+    for (const id of new Set(due.map((d) => d.note.id))) broadcast('reminder:fired', id);
+  }
+  if (changed) scheduleSave();
+  return due.length;
+}
+
+// ───────── 화면 테마 ─────────
+function setTheme(theme) {
+  if (!THEMES.includes(theme)) return;
+  db.settings.theme = theme;
+  nativeTheme.themeSource = theme;
+  scheduleSave();
+  broadcast('theme:changed', theme);
 }
 
 // ───────── IPC (화면 ↔ 메인 프로세스) ─────────
@@ -348,6 +471,10 @@ ipcMain.handle('notes:update', (e, id, patch) => {
   for (const key of ['title', 'html', 'checklist', 'color']) {
     if (key in patch) note[key] = patch[key];
   }
+  // 알림 시각을 지금 이전으로 정했으면(예: 방금 지난 시각) 다음 훑기를 기다리지 않고 바로
+  if ('checklist' in patch && note.checklist.some((i) => i.remindAt && !i.done && i.remindAt <= Date.now())) {
+    setTimeout(() => checkReminders(), 0);
+  }
   note.updatedAt = Date.now();
   scheduleSave();
   broadcast('note:updated', note, e.sender);
@@ -356,25 +483,13 @@ ipcMain.handle('notes:update', (e, id, patch) => {
   return note;
 });
 
-ipcMain.handle('notes:delete', async (e, id) => {
+// 삭제 = 휴지통으로 옮기기 (되살릴 수 있으니 확인 창 없이 바로 — 메인 창에 "되돌리기" 안내가 뜸)
+ipcMain.handle('notes:delete', (_e, id) => {
   const note = findNote(id);
   if (!note) return false;
-  const owner = BrowserWindow.fromWebContents(e.sender);
   const kids = siblingsOf(id).sort((a, b) => a.order - b.order);
-  const { response } = await dialog.showMessageBox(owner, {
-    type: 'warning',
-    buttons: ['삭제', '취소'],
-    defaultId: 1,
-    cancelId: 1,
-    title: '메모 삭제',
-    message: `"${note.title || '제목 없음'}" 메모를 삭제할까요?`,
-    detail:
-      '삭제하면 되돌릴 수 없습니다.' +
-      (kids.length ? `\n안에 있는 메모 ${kids.length}개는 지워지지 않고 한 단계 위로 옮겨집니다.` : ''),
-  });
-  if (response !== 0) return false;
   closeSticky(id);
-  // 하위 메모는 지운 메모 자리에 순서 그대로 꺼내 놓음
+  // 하위 메모는 지운 메모 자리에 순서 그대로 꺼내 놓음 (휴지통엔 그 메모 하나만 들어감)
   if (kids.length) {
     const next = siblingsOf(note.parentId)
       .filter((n) => n.order > note.order)
@@ -387,11 +502,62 @@ ipcMain.handle('notes:delete', async (e, id) => {
     });
   }
   db.notes = db.notes.filter((n) => n.id !== id);
+  note.sticky = { ...note.sticky, open: false };
+  note.deletedAt = Date.now();
+  db.trash.unshift(note);
   scheduleSave();
-  cleanupImages();
   broadcast('note:deleted', id);
+  broadcast('trash:changed', db.trash.length);
   return true;
 });
+
+// ───────── 휴지통 ─────────
+ipcMain.handle('trash:list', () => {
+  if (purgeOldTrash()) scheduleSave();
+  return db.trash;
+});
+
+// 되살리기: 원래 상위 메모가 아직 있으면 그 안, 없으면 맨 바깥 맨 위로
+ipcMain.handle('trash:restore', (_e, id) => {
+  const i = db.trash.findIndex((n) => n.id === id);
+  if (i < 0) return null;
+  const [note] = db.trash.splice(i, 1);
+  delete note.deletedAt;
+  if (note.parentId && !findNote(note.parentId)) note.parentId = null;
+  if (!note.parentId) note.order = edgeOrder(null, false);
+  db.notes.unshift(note);
+  scheduleSave();
+  broadcast('note:created', note);
+  broadcast('trash:changed', db.trash.length);
+  return note;
+});
+
+// 영구 삭제: id 하나, 또는 'all'(휴지통 비우기). 되돌릴 수 없으니 확인 창을 띄움
+ipcMain.handle('trash:purge', async (e, id) => {
+  const targets = id === 'all' ? db.trash : db.trash.filter((n) => n.id === id);
+  if (!targets.length) return false;
+  const owner = BrowserWindow.fromWebContents(e.sender);
+  const one = targets.length === 1 ? `"${targets[0].title || '제목 없음'}" 메모를` : `휴지통의 메모 ${targets.length}개를`;
+  const { response } = await dialog.showMessageBox(owner, {
+    type: 'warning',
+    buttons: ['영구 삭제', '취소'],
+    defaultId: 1,
+    cancelId: 1,
+    title: id === 'all' ? '휴지통 비우기' : '영구 삭제',
+    message: `${one} 영구 삭제할까요?`,
+    detail: '영구 삭제하면 되돌릴 수 없습니다. 첨부한 이미지 파일도 함께 지워집니다.',
+  });
+  if (response !== 0) return false;
+  const gone = new Set(targets.map((n) => n.id));
+  db.trash = db.trash.filter((n) => !gone.has(n.id));
+  scheduleSave();
+  cleanupImages();
+  broadcast('trash:changed', db.trash.length);
+  return true;
+});
+
+ipcMain.handle('theme:get', () => db.settings.theme);
+ipcMain.handle('theme:set', (_e, theme) => setTheme(theme));
 
 ipcMain.handle('sticky:open', (_e, id) => openSticky(id));
 ipcMain.handle('sticky:close', (_e, id) => closeSticky(id));
@@ -466,10 +632,10 @@ ipcMain.handle('image:pick', async (e) => {
   return filePaths.map((p) => storeImageBuffer(fs.readFileSync(p), path.extname(p).slice(1)));
 });
 
-// 어떤 메모에서도 쓰지 않는 이미지 파일 정리
+// 어떤 메모에서도 쓰지 않는 이미지 파일 정리 (휴지통 메모가 쓰는 이미지는 남김 — 되살릴 수 있으니)
 function cleanupImages() {
   const used = new Set();
-  for (const n of db.notes) {
+  for (const n of [...db.notes, ...db.trash]) {
     for (const m of (n.html || '').matchAll(/listup:\/\/img\/([\w.-]+)/g)) used.add(m[1]);
   }
   for (const f of fs.readdirSync(IMG_DIR)) {
@@ -498,11 +664,16 @@ app.whenReady().then(() => {
   });
 
   Menu.setApplicationMenu(null);
+  // Windows 알림에 앱 이름·아이콘이 제대로 나오려면 설치 바로가기와 같은 앱 ID가 필요
+  if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.kangnagi.listup' : process.execPath);
   createTray();
   createMainWindow({ show: !STARTED_HIDDEN });
   // 지난번에 열려 있던 스티커 다시 띄우기
   for (const n of db.notes) if (n.sticky && n.sticky.open) openSticky(n.id);
   cleanupImages();
+  // 꺼져 있던 동안 지난 알림은 창이 뜬 뒤에
+  setTimeout(() => checkReminders(), 3000);
+  setInterval(() => checkReminders(), REMIND_CHECK_MS);
 });
 
 app.on('before-quit', () => {

@@ -137,6 +137,9 @@ window.listup.onUpdated((n) => {
   editor.refresh(n);
 });
 window.listup.onDeleted((id) => id === noteId && window.close());
+// 알림이 울리거나 시간이 흐르면 항목의 알림 시각 글자(지남·오늘·내일)를 맞춤
+window.listup.onReminderFired((id) => id === noteId && editor.repaintReminders());
+setInterval(() => editor.repaintReminders(), 60 * 1000);
 
 addEventListener('beforeunload', () => editor.flush());
 
