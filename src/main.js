@@ -1,4 +1,4 @@
-// 리스트업 — 메인 프로세스
+// 체크잇 — 메인 프로세스
 // 역할: 창 관리(메인 창 + 스티커 창들), 데이터 저장(JSON 파일), 이미지 파일 저장, 창 사이 동기화
 const { app, BrowserWindow, ipcMain, dialog, protocol, net, shell, Menu, Tray, nativeImage, screen } = require('electron');
 const path = require('path');
@@ -137,7 +137,7 @@ function createMainWindow({ show = true } = {}) {
     height: 720,
     minWidth: 640,
     minHeight: 420,
-    title: '리스트업',
+    title: '체크잇',
     icon: ICON_PATH,
     show: false,
     backgroundColor: '#f7f6f3',
@@ -154,7 +154,7 @@ function createMainWindow({ show = true } = {}) {
     if (!db.settings.trayHintShown && tray) {
       tray.displayBalloon({
         iconType: 'info',
-        title: '리스트업은 계속 실행 중이에요',
+        title: '체크잇은 계속 실행 중이에요',
         content: '작업 표시줄 오른쪽 트레이 아이콘을 누르면 다시 열려요. 끄려면 아이콘 우클릭 → 종료.',
       });
       db.settings.trayHintShown = true;
@@ -197,7 +197,7 @@ function createNoteAndBroadcast() {
 function buildTrayMenu() {
   const stickyCount = stickyWins.size;
   return Menu.buildFromTemplate([
-    { label: '리스트업 열기', click: () => showMain() },
+    { label: '체크잇 열기', click: () => showMain() },
     { label: '새 메모', click: () => showMain(createNoteAndBroadcast().id) },
     { label: '새 스티커메모', click: () => openSticky(createNoteAndBroadcast().id) },
     {
@@ -220,7 +220,7 @@ function buildTrayMenu() {
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(ICON_PATH).resize({ width: 16, height: 16, quality: 'best' }));
-  tray.setToolTip('리스트업');
+  tray.setToolTip('체크잇');
   tray.on('click', () => showMain());
   // 메뉴는 열 때마다 새로 만들어 스티커 개수·자동 실행 상태를 최신으로
   tray.on('right-click', () => tray.popUpContextMenu(buildTrayMenu()));

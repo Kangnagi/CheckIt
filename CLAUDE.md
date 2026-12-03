@@ -1,13 +1,16 @@
-# 리스트업 — Claude 작업 가이드
+# 체크잇 — Claude 작업 가이드
 
-- Windows 데스크톱 메모 앱 (메모장 + 스티커메모 + 이미지 첨부 + 체크리스트). 2026-12-01 시작, 앱 이름은 임시.
+- Windows 데스크톱 메모 앱 (메모장 + 스티커메모 + 이미지 첨부 + 체크리스트). 2026-12-01 시작. 처음 이름은 "리스트업"(ListUp), 2026-12-03에 "체크잇"(CheckIt)으로 바꿈.
+- 이름을 바꿔도 **안쪽 이름 `listup`은 그대로 둔다**: 이미지 주소 `listup://`(저장된 메모 본문에 들어 있음), 데이터 폴더 `%APPDATA%\listup`,
+  `appId`(com.kangnagi.listup — 바꾸면 Windows가 다른 앱으로 여겨 예전 버전이 따로 남음), 설치 폴더(`package.json`의 `name`), `window.listup`, localStorage 키.
+  화면에 보이는 이름만 `productName`·`shortcutName`·창 제목·트레이 글자에서 바꾼다.
 - Electron + 바닐라 JS. 구조·기능·저장 위치는 `README.md` 참고.
 - 실행: `npm.cmd start` (PowerShell에서 `npm`은 실행 정책으로 막혀 있음 → `npm.cmd`, `npx.cmd`).
 - 데이터는 메인 프로세스(`src/main.js`)만 파일에 쓴다. 화면은 `window.listup.*`(preload)로 요청만 한다.
   변경은 `note:updated` 등으로 모든 창에 방송하고, 보낸 창은 제외(입력 중 커서 튐 방지).
 - 이미지는 `%APPDATA%\listup\images\`에 파일로 저장하고 본문에는 `listup://img/<파일명>` 주소만 넣는다.
 - 본문 붙여넣기는 이미지 외엔 서식 없는 글자로만 들어간다(외부 HTML 차단 목적) — 바꿀 때 보안 고려.
-- 설치 파일(.exe) 빌드는 사용자가 요청할 때만: `npm.cmd run dist` → `dist\ListUp-Setup-<버전>.exe`.
+- 설치 파일(.exe) 빌드는 사용자가 요청할 때만: `npm.cmd run dist` → `dist\CheckIt-Setup-<버전>.exe`.
   새 버전이면 `package.json`의 `version`부터 올린다. `dist/`는 git에 넣지 않는다.
 - 메인 창 X는 트레이로 숨기기만 한다. 진짜 종료는 `app.quit()`(트레이 "종료") → `quitting=true`라서 스티커의 "열림" 상태가 유지됨.
 - 자동 실행은 `app.setLoginItemSettings({ args: ['--hidden'] })` (HKCU\...\Run). 개발 실행에선 electron.exe가 등록되므로 `app.isPackaged`일 때만 켤 수 있다.

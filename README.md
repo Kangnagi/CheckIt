@@ -1,4 +1,4 @@
-# 리스트업 (ListUp)
+# 체크잇 (CheckIt)
 
 Windows용 메모 앱. **메모장 + 스티커메모 + 이미지 첨부 + 체크리스트**를 한 앱에서.
 
@@ -17,7 +17,7 @@ npm.cmd start
 npm.cmd run dist
 ```
 
-- 결과: `dist\ListUp-Setup-<버전>.exe` (약 116MB, electron-builder + NSIS)
+- 결과: `dist\CheckIt-Setup-<버전>.exe` (약 116MB, electron-builder + NSIS)
 - 설치 마법사에서 설치 위치를 고를 수 있고, 관리자 권한 없이 현재 사용자에게만 설치됩니다. 바탕화면·시작 메뉴에 바로가기가 생깁니다.
 - 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen이 "PC 보호" 경고를 띄웁니다 → `추가 정보` → `실행`.
 - 지워도(제거) 메모 데이터(`%APPDATA%\listup`)는 남깁니다.

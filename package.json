@@ -1,6 +1,6 @@
 {
   "name": "listup",
-  "productName": "리스트업",
+  "productName": "체크잇",
   "version": "0.4.2",
   "description": "메모장 + 스티커메모 + 이미지 첨부 + 체크리스트 (Windows 데스크톱 앱)",
   "main": "src/main.js",
@@ -12,7 +12,7 @@
   },
   "build": {
     "appId": "com.kangnagi.listup",
-    "productName": "리스트업",
+    "productName": "체크잇",
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["src/**/*", "package.json"],
     "win": {
@@ -25,8 +25,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "리스트업",
-      "artifactName": "ListUp-Setup-${version}.exe",
+      "shortcutName": "체크잇",
+      "artifactName": "CheckIt-Setup-${version}.exe",
       "deleteAppDataOnUninstall": false
     }
   },

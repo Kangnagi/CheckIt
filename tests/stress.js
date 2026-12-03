@@ -1,4 +1,4 @@
-// 리스트업 성능·강도 테스트
+// 체크잇 성능·강도 테스트
 // 실행: npm.cmd run stress   (메모 개수 바꾸기: $env:STRESS_NOTES=5000; npm.cmd run stress)
 // 기록 남기기: $env:STRESS_LABEL='무엇을 바꿨는지'; npm.cmd run stress:record  → tests/records/ + tests/측정기록.md
 // 임시 데이터 폴더에 메모를 잔뜩 만들어 앱을 띄운 뒤, 여러 상황에서
