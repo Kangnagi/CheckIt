@@ -21,7 +21,7 @@ npm.cmd run dist
 - 설치 마법사에서 설치 위치를 고를 수 있고, 관리자 권한 없이 현재 사용자에게만 설치됩니다. 바탕화면·시작 메뉴에 바로가기가 생깁니다.
 - 코드 서명이 없어서 처음 실행할 때 Windows SmartScreen이 "PC 보호" 경고를 띄웁니다 → `추가 정보` → `실행`.
 - 지워도(제거) 메모 데이터(`%APPDATA%\listup`)는 남깁니다.
-- 버전을 올리려면 `package.json`의 `version`을 바꾸고 다시 빌드. 아이콘은 `build/icon.png`.
+- 버전을 올리려면 `package.json`의 `version`을 바꾸고 다시 빌드. 아이콘은 `build/icon.png`(원본 그림은 `build/icon.svg` — 고치면 512×512 PNG로 다시 뽑아 `build/icon.png`와 `src/assets/icon.png`에 넣기).
 
 ## 기능
 

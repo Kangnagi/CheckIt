@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -28.5 626 626">
+  <!-- 레퍼런스 체크(45° 각진 연두 체크 + 진초록 끝) + 맨 아래 꼭짓점이 스티커처럼 비스듬히 떼어져 접혀 올라감 -->
+  <!-- 접힌 조각 = 떨어져 나간 삼각형(P1·꼭짓점 252,502·P2)을 접힌 선 P1→P2에 대해 그대로 뒤집은 것.
+       그래서 조각을 다시 펴면 체크 모양이 정확히 맞는다 (두 삼각형 넓이 같음) -->
+  <defs>
+    <!-- 몸통: 아래 꼭짓점이 떼어져 나간 자리(곧은 접힌 선 P2→P1) -->
+    <path id="body" d="M37 287L142 182L252 292L480 67L585 171L358.4 396.3L188.4 438.4Z" />
+    <clipPath id="clipBody"><use href="#body" /></clipPath>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="10" /></filter>
+  </defs>
+
+  <use href="#body" fill="#7fe187" />
+  <!-- 노트 줄: 연두보다 하얀 가로 실선 (가장자리에서 띄워 양 끝이 보이게) -->
+  <g stroke="#c9f5cd" stroke-width="5" stroke-linecap="round">
+    <path d="M354.0 215H516.7M88.0 260H196.0M308.4 260H471.5M79.0 305H426.2M124.0 350H381.0M169.0 395H335.7" />
+  </g>
+  <!-- 긴 팔 끝 진초록 삼각형 -->
+  <path d="M376 169L480 67L585 171Z" fill="#00c060" />
+  <!-- 진초록·연두가 맞닿는 선에만 아주 옅은 밝은 선 -->
+  <g clip-path="url(#clipBody)">
+    <path d="M376 169L585 171" stroke="#b6f2bc" stroke-width="3" opacity=".75" />
+  </g>
+
+  <!-- 접힌 조각이 몸통에 드리운 그림자 -->
+  <g clip-path="url(#clipBody)">
+    <path d="M188.4 438.4L358.4 396.3L214.9 352.4Z" fill="#1d6b2c" opacity=".4" filter="url(#soft)" transform="translate(10 -2)" />
+  </g>
+  <!-- 접혀 올라간 조각(뒷면) -->
+  <path d="M188.4 438.4L358.4 396.3L214.9 352.4Z" fill="#bff0c4" />
+  <!-- 접힌 선 -->
+  <path d="M188.4 438.4L358.4 396.3" fill="none" stroke="#9fe4a7" stroke-width="3" stroke-linecap="round" opacity=".7" />
+</svg>
