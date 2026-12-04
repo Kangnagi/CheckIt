@@ -494,23 +494,130 @@ addEventListener('mousedown', (e) => {
 addEventListener('blur', closePopups);
 $('#sideScroll').addEventListener('scroll', closePopups);
 
-// ───── 아이콘 고르기 ─────
-const ICONS = '📄 📝 📌 ⭐ ✅ 📚 💡 🎯 📅 🛒 💼 🏠 ✈️ 🎮 🎵 💪 🍀 🔥 ❤️ 📷 🧪 💰 ⚙️ 🗂️ 📦 🧠 🚀 🌱 ☕ 🐶 🎁 🍚 🏃 📖 🧾 🔑'.split(' ');
+// ───── 아이콘 고르기 (분류 탭 + 한글 검색 + 최근 쓴 것, 목록은 icons.js) ─────
+const RECENT_KEY = 'listup.recentIcons';
+const RECENT_MAX = 16;
 let iconTarget = null;
-for (const ic of ICONS) {
+const loadRecent = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(v) ? v.slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+};
+const iconWords = new Map(); // 이모지 → 검색어 (마우스를 올리면 아래에 보여 줌)
+for (const set of ICON_SETS) for (const it of set.items) if (!iconWords.has(it.emoji)) iconWords.set(it.emoji, it.words);
+
+function iconButton(emoji) {
   const b = document.createElement('button');
-  b.textContent = ic;
-  b.addEventListener('click', () => setIcon(ic));
-  $('#iconGrid').append(b);
+  b.textContent = emoji;
+  b.dataset.icon = emoji;
+  return b;
 }
+function iconSection(name, emojis) {
+  const sec = document.createElement('section');
+  sec.className = 'icon-sec';
+  sec.dataset.name = name;
+  const label = document.createElement('div');
+  label.className = 'icon-sec-label';
+  label.textContent = name;
+  const grid = document.createElement('div');
+  grid.className = 'icon-grid';
+  grid.append(...emojis.map(iconButton));
+  sec.append(label, grid);
+  return sec;
+}
+// 검색어가 없으면 최근 + 분류 전부, 있으면 맞는 것만 한 묶음으로
+function renderIcons() {
+  const q = $('#iconSearch').value.trim().toLowerCase();
+  const box = $('#iconGrid');
+  if (q) {
+    const found = [];
+    for (const set of ICON_SETS)
+      for (const it of set.items) if ((it.words.includes(q) || it.emoji === q) && !found.includes(it.emoji)) found.push(it.emoji);
+    box.replaceChildren(found.length ? iconSection(`"${$('#iconSearch').value.trim()}" 찾은 아이콘 ${found.length}개`, found) : emptyIcons());
+  } else {
+    const recent = loadRecent();
+    box.replaceChildren(
+      ...(recent.length ? [iconSection('최근', recent)] : []),
+      ...ICON_SETS.map((s) => iconSection(s.name, s.items.map((i) => i.emoji)))
+    );
+  }
+  box.scrollTop = 0;
+  paintIconTabs();
+}
+function emptyIcons() {
+  const p = document.createElement('p');
+  p.className = 'icon-none';
+  p.textContent = '맞는 아이콘이 없어요. 아래 칸에 직접 넣을 수도 있어요 (Win+.)';
+  return p;
+}
+// 분류 탭 — 누르면 그 분류로 스크롤, 스크롤하면 지금 보이는 분류에 불
+for (const set of ICON_SETS) {
+  const b = document.createElement('button');
+  b.textContent = set.tab;
+  b.title = set.name;
+  b.dataset.name = set.name;
+  b.addEventListener('click', () => {
+    if ($('#iconSearch').value) {
+      $('#iconSearch').value = '';
+      renderIcons();
+    }
+    const sec = $('#iconGrid').querySelector(`.icon-sec[data-name="${set.name}"]`);
+    if (sec) $('#iconGrid').scrollTop = sec.offsetTop; // .icon-scroll 이 position: relative 라 offsetTop 은 스크롤 상자 기준
+  });
+  $('#iconTabs').append(b);
+}
+function paintIconTabs() {
+  const box = $('#iconGrid');
+  const top = box.scrollTop + 4;
+  let cur = null;
+  for (const sec of box.querySelectorAll('.icon-sec')) if (sec.offsetTop <= top) cur = sec.dataset.name;
+  for (const b of $('#iconTabs').children) b.classList.toggle('on', !$('#iconSearch').value && b.dataset.name === cur);
+}
+$('#iconGrid').addEventListener('scroll', paintIconTabs);
+$('#iconGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-icon]');
+  if (b) setIcon(b.dataset.icon);
+});
+$('#iconGrid').addEventListener('mouseover', (e) => {
+  const b = e.target.closest('button[data-icon]');
+  $('#iconHint').textContent = b ? `${b.dataset.icon} ${(iconWords.get(b.dataset.icon) || '').split(' ').slice(1, 4).join(', ')}` : '';
+});
+$('#iconGrid').addEventListener('mouseleave', () => ($('#iconHint').textContent = ''));
+$('#iconSearch').addEventListener('input', renderIcons);
+$('#iconSearch').addEventListener('keydown', (e) => {
+  // Enter: 찾은 것 중 첫 번째
+  if (e.key === 'Enter') {
+    const first = $('#iconGrid').querySelector('button[data-icon]');
+    if (first && $('#iconSearch').value.trim()) setIcon(first.dataset.icon);
+  }
+});
+$('#iconRandom').addEventListener('click', () => {
+  const all = [...iconWords.keys()];
+  setIcon(all[Math.floor(Math.random() * all.length)]);
+});
+
 function openIconPicker(id, x, y) {
   iconTarget = id;
   closePopups();
   $('#iconInput').value = '';
+  $('#iconSearch').value = '';
+  $('#iconHint').textContent = '';
+  renderIcons();
   showPopup($('#iconPicker'), x, y);
+  paintIconTabs(); // 창이 보인 뒤에야 분류 위치(offsetTop)를 잴 수 있음
+  $('#iconSearch').focus();
 }
 function setIcon(icon) {
   if (iconTarget) organize(iconTarget, { icon });
+  if (icon) {
+    const recent = [icon, ...loadRecent().filter((i) => i !== icon)].slice(0, RECENT_MAX);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+    } catch {}
+  }
   closePopups();
 }
 $('#iconClear').addEventListener('click', () => setIcon(''));

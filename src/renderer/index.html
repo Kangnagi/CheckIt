@@ -63,10 +63,16 @@
     <!-- 목록 우클릭·⋯ 메뉴, 아이콘 고르기 -->
     <div id="ctxMenu" class="ctx-menu" hidden></div>
     <div id="iconPicker" class="icon-picker" hidden>
-      <div id="iconGrid" class="icon-grid"></div>
       <div class="icon-row">
+        <input id="iconSearch" placeholder="검색 (예: 공부, 운동, 하트)" />
+        <button id="iconRandom" title="아무거나 고르기">🎲</button>
+        <button id="iconClear" title="아이콘 없애기">없애기</button>
+      </div>
+      <div id="iconTabs" class="icon-tabs"></div>
+      <div id="iconGrid" class="icon-scroll"></div>
+      <div class="icon-row icon-foot">
+        <span id="iconHint" class="icon-hint"></span>
         <input id="iconInput" maxlength="8" placeholder="직접 입력 (Win+.)" />
-        <button id="iconClear">아이콘 없애기</button>
       </div>
     </div>
 
@@ -114,6 +120,7 @@
     </main>
 
     <script src="editor.js"></script>
+    <script src="icons.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

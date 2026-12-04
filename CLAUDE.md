@@ -21,6 +21,8 @@
   — 전체 다시 그리기(`renderList`)는 검색·시작·위치가 바뀔 때만. 지울 때마다 통째로 그렸더니 200개 만들기→지우기가 18.7초까지 느려졌었음.
 - 목록 정리(Notion식 트리, 0.4.0~): 메모마다 `parentId`(상위 메모, 맨 바깥은 null)·`order`(형제 사이 순서, 사이에 끼울 땐 앞뒤 평균)·`icon`·`favorite`(넣은 시각, 0=아님).
   정리 변경은 `notes:organize`로 — `updatedAt`("고친 날")을 바꾸지 않는다. 고리(자기 하위 안으로 옮기기)는 메인에서도 막음(`makesCycle`).
+  아이콘 목록은 `src/renderer/icons.js`(`ICON_SETS`, 한 줄 = "이모지 검색어 …", 분류 이름도 검색어에 들어감). 최근 쓴 아이콘은 localStorage `listup.recentIcons`.
+  아이콘 창의 분류 위치(offsetTop)는 창이 보인 뒤에야 잴 수 있다(숨겨져 있으면 전부 0).
   메모를 지우면 하위 메모는 한 단계 위로 옮긴다(지우지 않음). 펼친 메모 목록은 메인 창 localStorage(`listup.expanded`).
   목록 칸은 한 줄이고 `.note-item`(강도 테스트가 이 이름으로 칸을 찾음), 즐겨찾기·검색 결과 칸은 `.note-item.flat`.
   끌기 시작할 때 목록 위에 뭔가를 새로 띄우면 칸들이 밀려 놓을 자리가 어긋남 — 레이아웃을 바꾸지 말 것.
